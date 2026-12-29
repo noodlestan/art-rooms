@@ -1,0 +1,44 @@
+# Overview: Envelopes Tool
+
+**Purpose:** Orient users and contributors to the Envelopes Tool package.
+
+## What
+
+The Envelopes Tool sends envelopes between agent sessions and lists known identities. It is an agent-facing tool first: `send envelope` accepts the envelope parts (`to`, `from`, `content`, optional `report-to`) and model params (`model`, optional variant/effort), returns an identity object for the receiver, and creates a session for the receiver when it does not exist. `list identities` shows what the tool knows.
+
+The envelope contract is owned by `$WORKSPACE/.agents/skills/envelopes/SKILL.md`: the tool transports envelopes and never re-implements their semantics or parses their content.
+
+## Opencode First
+
+Opencode is the only supported agent manager (tool installation) and agent server (session backend) for the PoC. The tool contract stays manager-neutral:
+
+- envelope parts and model params are plain values;
+- backend-specific types (session ids, provider/model ids) stay inside the identity object and the adapter;
+- other managers can be added later without changing the envelope contract.
+
+## Use Cases
+
+- **Send to an existing identity** — resolve the session and deliver the envelope.
+- **Send to a new identity** — create the session with the requested model params and deliver the envelope.
+- **List identities** — show what the tool knows so envelopes can be addressed unambiguously.
+- **Propagate instructions** — the envelope content carries the propagating instructions; the tool does not add them.
+- **Reply via report-to** — the recipient sends its reply back to the identity named in `report-to`.
+
+## Audience
+
+- **Agents** calling the tool.
+- **Contributors** extending the CLI or adding agent-manager adapters.
+
+## Service Boundaries
+
+| Service         | Owner                                 | Consumed for                                                             |
+| --------------- | ------------------------------------- | ------------------------------------------------------------------------ |
+| Opencode server | External agent manager                | Creating sessions, listing sessions, delivering messages.                |
+| Envelopes skill | `$WORKSPACE/.agents/skills/envelopes` | Envelope contract and identity semantics — not implemented in this tool. |
+
+## Where to Start
+
+- [index.md](index.md) — the documents table.
+- [overview.md](overview.md) — this file.
+- [adr/opencode.md](adr/opencode.md) and [adr/cli.md](adr/cli.md) — the two foundational decisions.
+- [design/cli.md](design/cli.md), [design/opencode.md](design/opencode.md), [design/errors.md](design/errors.md) — the command surface, the opencode client, and the error contract.

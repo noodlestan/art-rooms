@@ -1,0 +1,40 @@
+# Module
+
+## Repository: Art Rooms
+
+**Purpose:** Host and manage the Art Rooms implementation packages and source code.
+
+**Description:** Monorepo containing the Art Rooms implementation packages, source code, and implementation knowledge.
+
+**Owner:** Project: Art Rooms
+
+**Author:** Noodlestan Collective
+
+**Remote:** `git@github.com:noodlestan/art-rooms.git`
+
+**Canonical:** `noodlestan/art-rooms`
+
+**Consumers:** TBD
+
+**Private:** `false`
+
+**Workspaces:** `cli/**`
+
+**Language:** TypeScript
+
+**Engines:**
+
+- Node: `>= 22`
+
+**PackageManager:** `npm@10.2.3`
+
+**PackageFile:** package.json
+
+**Dependency Set:**
+
+- Dependency Set: Root Tools
+- Dependency Set: Root TS
+- Dependency Set: Root Lint
+- Dependency Set: Root Vite
+
+**License:** License: Noodlestan 2026 MIT

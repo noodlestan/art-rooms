@@ -1,0 +1,62 @@
+# Design: CLI
+
+**Purpose:** Define the command surface, parameters, and output contract of the Envelopes Tool.
+
+## Command Surface
+
+Two entry points, mirrored from the envelopes skill:
+
+```bash
+art-rooms-cli send envelope --to <identity> --from <identity> --content <text|-> \
+  [--report-to <identity>] \
+  [--model <provider/model>] [--variant <variant>] [--effort <effort>] \
+  [--server <url>] [--json]
+
+art-rooms-cli list identities [--server <url>] [--json]
+```
+
+- `--content -` reads the envelope content from stdin; otherwise the value is the content.
+- `--to`, `--from`, and `--content` are required by `send envelope`.
+- `--report-to` defaults to `--from`.
+- Model params are optional: when omitted, the receiver session is created with the backend default model.
+- `--server` overrides the server URL for one invocation (see [opencode.md](opencode.md)).
+
+## Output Contract
+
+Success returns an identity object for the receiver:
+
+```json
+{
+  "identity": "envelope-architect",
+  "agent": "opencode",
+  "model": "provider/model",
+  "sessionId": "ses_...",
+  "created": true
+}
+```
+
+- `created` is `true` only when the tool started the session in this invocation.
+- `list identities` returns a list of identity objects without `created`.
+- `--json` prints exactly one JSON object (or array) on stdout.
+- Without `--json`, prints a short human line and the envelope log line.
+
+Every delivered envelope is logged to stdout as one line (the MVP envelope log). Envelope history on disk is a later idea, listed in `_roadmap/index.md`.
+
+## Execution Model
+
+- Stateless script: one invocation, one connection to the opencode server. See [../adr/cli.md](../adr/cli.md).
+- Identities are server-first; a small identity registry file is the MVP fallback. See [../adr/opencode.md](../adr/opencode.md).
+- Configuration resolution: CLI flags > environment variables > defaults.
+- Exit code is `0` on success and non-zero on error; the error code in the payload carries the detail (see [errors.md](errors.md)).
+
+## Foundations
+
+Mirrors `checkouts/art-works/cli/workspace`:
+
+- **Commander** — one command per verb; options parsed per command; a command context created per command (`createCommandContext`).
+- **Command structure** — `src/commands/{verb}/run{Verb}.ts`, with `private/` helpers and colocated `*.test.ts` unit tests.
+- **Operation logger** — `@art-lib/logger` and `@art-lib/operations` carried by the command context, with quiet / normal / verbose output modes.
+- **Config** — `src/config/` with `defineConfig`, a config loader, types, and constants.
+- **Unit tests** — vitest under `src/`, colocated with the modules.
+- **Integration tests** — vitest under `test/`, against the built bundle.
+- **Conventions** — `@noodlestan/conventions-typescript` and `@noodlestan/conventions-typescript-testing`.
