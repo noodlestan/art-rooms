@@ -1,14 +1,14 @@
 {
   "name": "noodlestan/art-rooms",
   "version": "0.0.1",
-  "description": "Monorepo containing the Art Rooms roadmap, packages, and their backlogs and knowledge documentation.",
+  "description": "Monorepo containing the Art Rooms implementation packages, source code, and implementation knowledge.",
   "keywords": [
     "art",
     "agent-workflows",
     "delegation",
     "agent-visualization"
   ],
-  "author": "Noodlestan",
+  "author": "Noodlestan Collective",
   "license": "MIT",
   "repository": {
     "type": "git",
