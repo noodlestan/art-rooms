@@ -11,6 +11,7 @@ art-rooms-poc send envelope --to <identity> --from <identity> --content <text|->
   [--room <room>] \
   [--report-to <identity>] \
   [--model <provider/model>] [--variant <variant>] [--effort <effort>] \
+  [--queue] \
   [--server <url>] [--json]
 
 art-rooms-poc list identities [--room <room>] [--server <url>] [--json]
@@ -20,6 +21,8 @@ art-rooms-poc list identities [--room <room>] [--server <url>] [--json]
 - `--to`, `--from`, and `--content` are required by `send envelope`.
 - `--report-to` defaults to `--from`.
 - `--room` scopes addressing and listing to a room; defaults to `main`. Rooms are implicit (created on first use); there is no room management in the PoC.
+- `--queue` delivers behind the recipient's current turn instead of steering into it (default): queued messages never overtake.
+- `--server` selects an explicit server URL (remote mode) instead of discovering the local background service (see [opencode.md](opencode.md)).
 - Model params are optional: when omitted, the receiver session is created with the backend default model.
 - `--server` overrides the server URL for one invocation (see [opencode.md](opencode.md)).
 
@@ -47,7 +50,7 @@ Every delivered envelope is logged to stdout as one line (the PoC envelope log).
 
 ## Execution Model
 
-- Stateless script: one invocation, one connection to the opencode server. See [../adr/cli.md](../adr/cli.md).
+- Long-running attach: discover the running opencode service, verify its version, subscribe to events, resolve identities, deliver, and confirm processing — then exit without stopping the service. See [opencode.md](opencode.md).
 - Identities are server-first within the addressed room; a small identity registry file is the MVP fallback. See [../adr/opencode.md](../adr/opencode.md).
 - Configuration resolution: CLI flags > environment variables > defaults.
 - Exit code is `0` on success and non-zero on error; the error code in the payload carries the detail (see [errors.md](errors.md)).

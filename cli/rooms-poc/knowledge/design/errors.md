@@ -25,12 +25,12 @@
 
 | Code                   | Cause                                                                       | Result                                                |
 | ---------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `UNKNOWN_IDENTITY`     | A reference names an identity that cannot be resolved in the addressed room | Error; no session created                             |
-| `INVALID_MODEL`        | The backend rejects the model, variant, or effort                           | Error; session creation not attempted, or rolled back |
-| `INVALID_PARAMS`       | Missing or invalid CLI parameters                                           | Error; includes a usage hint                          |
-| `SESSION_START_FAILED` | Session creation failed                                                     | Error; includes the backend message                   |
-| `DELIVERY_FAILED`      | The session exists but the message was not delivered                        | Error; includes the session id                        |
-| `SERVER_ERROR`         | Non-2xx response, unreachable server, or malformed response                 | Error; includes the HTTP status when available        |
+| `UNKNOWN_IDENTITY`     | A reference names an identity that cannot be resolved unambiguously in the addressed room | Error; no session created                                      |
+| `INVALID_MODEL`        | The requested model is unavailable (validation or execution `provider.no-route`)          | Error; session creation not attempted, or rolled back          |
+| `INVALID_PARAMS`       | Missing or invalid CLI parameters                                                           | Error; includes a usage hint                                   |
+| `SESSION_START_FAILED` | Session creation failed                                                                    | Error; includes the backend message                            |
+| `DELIVERY_FAILED`      | The prompt was rejected, or execution failed before delivery was confirmed                 | Error; includes the session id                                 |
+| `SERVER_ERROR`         | No service discovered, version mismatch, unreachable server, or malformed response         | Error; includes expected/observed versions when relevant       |
 
 ## Rules
 
