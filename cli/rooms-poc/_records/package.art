@@ -1,0 +1,52 @@
+# Module
+
+## Package: Art Rooms PoC
+
+**Purpose:** Throwaway proof-of-concept package for Art Rooms.
+
+**Description:** Art Rooms PoC package (throwaway); skeleton only, with no command surface yet.
+
+**Owner:** Project: Art Rooms
+
+**Namespace:** Namespace: Art Rooms
+
+**Author:** Noodlestan Collective
+
+**Path:** `cli/rooms-poc`
+
+**Canonical Name:** `@art-rooms/poc`
+
+**Published:** `false`
+
+**Private:** `true`
+
+**Keywords:**
+
+- cli
+- rooms
+- art
+- agent-workflows
+- poc
+
+**Files:**
+
+- `dist`
+- `LICENSE-MIT`
+- `README.md`
+- `CHANGELOG.md`
+
+**Language:** TypeScript
+
+**Bin:**
+
+- `art-rooms-poc`: `./dist/index.mjs`
+
+**Engines:**
+
+- Node: `>=22`
+
+**PackageManager:** `npm@10.2.3`
+
+**PackageFile:** `package.json`
+
+**License:** License: Noodlestan 2026 MIT
