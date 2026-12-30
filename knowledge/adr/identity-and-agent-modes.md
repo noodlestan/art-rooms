@@ -18,7 +18,7 @@
 
 **Context:** Agent behaviour, attitude, responsibilities and skill requirements should be consistent across runtimes, including those without native agent-mode support.
 
-**Decision:** Define agent modes within Envelopes as first-class behavioural definitions, independent of runtime-specific agent configuration.
+**Decision:** Define agent modes within Art Rooms as first-class behavioural definitions, independent of runtime-specific agent configuration.
 
 **Consequences:** Runtime adapters translate agent modes into native agent definitions or equivalent skill-based configurations.
 

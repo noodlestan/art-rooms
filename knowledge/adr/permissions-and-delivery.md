@@ -18,7 +18,7 @@
 
 **Context:** Agent hosts provide their own mechanisms for controlling tool access, including per-agent permissions in OpenCode.
 
-**Decision:** Use host permission mechanisms for tool invocation and approval. Do not recreate the host's permission system inside Envelopes.
+**Decision:** Use host permission mechanisms for tool invocation and approval. Do not recreate the host's permission system inside Art Rooms.
 
 **Consequences:** OpenCode can enforce per-agent-mode permissions natively. Other runtimes use their available permission scopes and restrictions.
 

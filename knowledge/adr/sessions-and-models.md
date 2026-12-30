@@ -6,7 +6,7 @@
 
 **Status:** Proposed
 
-**Context:** Envelopes creates and manages execution sessions but must remain independent of the underlying agent runtime.
+**Context:** Art Rooms creates and manages execution sessions but must remain independent of the underlying agent runtime.
 
 **Decision:** Delegate session creation, inspection and lifecycle operations to runtime adapters.
 
@@ -20,7 +20,7 @@
 
 **Decision:** Keep model configuration associated with session creation, preserving runtime-specific parameters through adapters.
 
-**Consequences:** Envelopes does not assume that model, variant and effort have identical semantics across runtimes.
+**Consequences:** Art Rooms does not assume that model, variant and effort have identical semantics across runtimes.
 
 ## Decision: Runtime-Aware Session Telemetry
 

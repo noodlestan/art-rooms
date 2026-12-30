@@ -1,6 +1,6 @@
 # Architecture
 
-**Purpose:** Decisions about Envelopes as an architecture: the messaging service at the core, its HTTP interface, and reactive event propagation.
+**Purpose:** Decisions about Art Rooms as an architecture: the messaging service at the core, its HTTP interface, and reactive event propagation.
 
 ## Decision: Messaging Service As Core
 
