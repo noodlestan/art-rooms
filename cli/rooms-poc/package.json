@@ -1,0 +1,45 @@
+{
+  "name": "@art-rooms/poc",
+  "version": "0.0.1",
+  "description": "Art Rooms PoC package (throwaway); skeleton only, with no command surface yet.",
+  "keywords": [
+    "cli",
+    "rooms",
+    "art",
+    "agent-workflows",
+    "poc"
+  ],
+  "author": "Noodlestan Collective",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/noodlestan/art-rooms.git",
+    "directory": "cli/rooms-poc"
+  },
+  "private": true,
+  "bin": {
+    "art-rooms-poc": "./dist/index.mjs"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE-MIT",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "dev": "esbuild-cli-watch",
+    "lint": "prettier . -c && eslint . && tsc --noEmit",
+    "lint:fix": "prettier . -c --write && eslint . --fix",
+    "build": "esbuild-cli",
+    "build:clean": "rm -rf dist",
+    "test": "vitest run",
+    "test:unit": "vitest run --dir src --coverage",
+    "test:integration": "vitest run --dir test --passWithNoTests",
+    "ci": "npm run lint && npm run build && npm run test:unit && npm run test:integration"
+  }
+}
