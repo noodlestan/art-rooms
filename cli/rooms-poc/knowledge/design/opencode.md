@@ -20,8 +20,8 @@ Expressed as SDK calls; the HTTP endpoint is the reference behind each. To confi
 
 ## Identity Mapping
 
-- Identity is carried by the session title using the convention `envelope:{identity}`; `list identities` strips the prefix.
-- Uniqueness is assumed within the project directory the server is scoped to.
+- Identity is carried by the session title using the convention `envelope:{room}:{identity}`; `list identities` strips the prefixes and filters by the addressed room.
+- Uniqueness is assumed within the room on the server the tool connects to, so rooms sharing one server cannot collide.
 - If the session API supports metadata, metadata is preferred over the title convention.
 - Activity status comes from the server's session timestamps; stale sessions can be filtered or purged through the server API (delete call to confirm).
 
@@ -29,15 +29,15 @@ Expressed as SDK calls; the HTTP endpoint is the reference behind each. To confi
 
 `send envelope`:
 
-1. Validate parameters.
+1. Validate parameters (including the addressed room, default `main`).
 2. Create the client and check reachability.
-3. Resolve the identity from the session list.
-4. If absent, create the session with the title convention and the model params.
+3. Resolve the identity in the addressed room from the session list.
+4. If absent, create the session with the room-qualified title convention and the model params.
 5. Deliver the envelope content as a text message.
-6. Return the identity object.
+6. Return the identity object (including `room`).
 
 `list identities`:
 
 1. Create the client and check reachability.
-2. List sessions, keep the ones matching the identity convention.
+2. List sessions, keep the ones matching the identity convention for the addressed room.
 3. Return identity objects with last activity.

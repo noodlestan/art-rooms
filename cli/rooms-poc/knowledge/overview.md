@@ -4,7 +4,7 @@
 
 ## What
 
-The Rooms PoC (`@art-rooms/poc`, bin `art-rooms-poc`) sends envelopes between agent sessions and lists known identities. It is a throwaway proof of concept: `send envelope` accepts the envelope parts (`to`, `from`, `content`, optional `report-to`) and model params (`model`, optional variant/effort), returns an identity object for the receiver, and creates a session for the receiver when it does not exist. `list identities` shows what the tool knows.
+The Rooms PoC (`@art-rooms/poc`, bin `art-rooms-poc`) sends envelopes between agent sessions and lists known identities. It is a throwaway proof of concept: `send envelope` accepts the envelope parts (`to`, `from`, `content`, optional `report-to`, optional `room` defaulting to `main`) and model params (`model`, optional variant/effort), returns an identity object for the receiver, and creates a session for the receiver when it does not exist. `list identities` shows what the tool knows in a room. Identities are scoped to a room: the same name in different rooms is a different identity.
 
 The envelope contract is owned by `$WORKSPACE/.agents/skills/envelopes/SKILL.md`: the tool transports envelopes and never re-implements their semantics or parses their content.
 
@@ -18,9 +18,9 @@ Opencode is the only supported agent manager (tool installation) and agent serve
 
 ## Use Cases
 
-- **Send to an existing identity** — resolve the session and deliver the envelope.
-- **Send to a new identity** — create the session with the requested model params and deliver the envelope.
-- **List identities** — show what the tool knows so envelopes can be addressed unambiguously.
+- **Send to an existing identity** — resolve the session in the addressed room and deliver the envelope.
+- **Send to a new identity** — create the session in the addressed room with the requested model params and deliver the envelope.
+- **List identities in a room** — show what the tool knows in that room so envelopes can be addressed unambiguously.
 - **Propagate instructions** — the envelope content carries the propagating instructions; the tool does not add them.
 - **Reply via report-to** — the recipient sends its reply back to the identity named in `report-to`.
 

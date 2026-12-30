@@ -8,16 +8,18 @@ Two entry points, mirrored from the envelopes skill:
 
 ```bash
 art-rooms-poc send envelope --to <identity> --from <identity> --content <text|-> \
+  [--room <room>] \
   [--report-to <identity>] \
   [--model <provider/model>] [--variant <variant>] [--effort <effort>] \
   [--server <url>] [--json]
 
-art-rooms-poc list identities [--server <url>] [--json]
+art-rooms-poc list identities [--room <room>] [--server <url>] [--json]
 ```
 
 - `--content -` reads the envelope content from stdin; otherwise the value is the content.
 - `--to`, `--from`, and `--content` are required by `send envelope`.
 - `--report-to` defaults to `--from`.
+- `--room` scopes addressing and listing to a room; defaults to `main`. Rooms are implicit (created on first use); there is no room management in the PoC.
 - Model params are optional: when omitted, the receiver session is created with the backend default model.
 - `--server` overrides the server URL for one invocation (see [opencode.md](opencode.md)).
 
@@ -28,6 +30,7 @@ Success returns an identity object for the receiver:
 ```json
 {
   "identity": "envelope-architect",
+  "room": "main",
   "agent": "opencode",
   "model": "provider/model",
   "sessionId": "ses_...",
@@ -45,7 +48,7 @@ Every delivered envelope is logged to stdout as one line (the PoC envelope log).
 ## Execution Model
 
 - Stateless script: one invocation, one connection to the opencode server. See [../adr/cli.md](../adr/cli.md).
-- Identities are server-first; a small identity registry file is the MVP fallback. See [../adr/opencode.md](../adr/opencode.md).
+- Identities are server-first within the addressed room; a small identity registry file is the MVP fallback. See [../adr/opencode.md](../adr/opencode.md).
 - Configuration resolution: CLI flags > environment variables > defaults.
 - Exit code is `0` on success and non-zero on error; the error code in the payload carries the detail (see [errors.md](errors.md)).
 
