@@ -28,7 +28,7 @@
 
 **Context:** Pausing message delivery must work independently of agent-host permissions and runtime capabilities.
 
-**Decision:** Maintain delivery state within the messaging service, independently of tool invocation permissions.
+**Decision:** Maintain delivery state within the messaging service per identity in its room, independently of tool invocation permissions.
 
 **Consequences:** Messages can be accepted and queued while an identity's delivery is paused, then delivered when resumed.
 

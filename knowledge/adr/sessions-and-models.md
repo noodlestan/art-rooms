@@ -26,7 +26,7 @@
 
 **Status:** Proposed
 
-**Context:** Identity listings and the web UI need session status, duration, message counts and context size.
+**Context:** Identity listings and the web UI need session status, duration, message counts and context size, scoped to a room.
 
 **Decision:** Expose a common session information contract while allowing runtime-specific telemetry to be unavailable.
 
