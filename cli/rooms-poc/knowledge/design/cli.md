@@ -1,18 +1,18 @@
 # Design: CLI
 
-**Purpose:** Define the command surface, parameters, and output contract of the Envelopes Tool.
+**Purpose:** Define the command surface, parameters, and output contract of the Rooms PoC.
 
 ## Command Surface
 
 Two entry points, mirrored from the envelopes skill:
 
 ```bash
-art-rooms-cli send envelope --to <identity> --from <identity> --content <text|-> \
+art-rooms-poc send envelope --to <identity> --from <identity> --content <text|-> \
   [--report-to <identity>] \
   [--model <provider/model>] [--variant <variant>] [--effort <effort>] \
   [--server <url>] [--json]
 
-art-rooms-cli list identities [--server <url>] [--json]
+art-rooms-poc list identities [--server <url>] [--json]
 ```
 
 - `--content -` reads the envelope content from stdin; otherwise the value is the content.
@@ -40,7 +40,7 @@ Success returns an identity object for the receiver:
 - `--json` prints exactly one JSON object (or array) on stdout.
 - Without `--json`, prints a short human line and the envelope log line.
 
-Every delivered envelope is logged to stdout as one line (the MVP envelope log). Envelope history on disk is a later idea, listed in `_roadmap/index.md`.
+Every delivered envelope is logged to stdout as one line (the PoC envelope log). Envelope history on disk is a later idea, listed in the Art Rooms planning roadmap index.
 
 ## Execution Model
 

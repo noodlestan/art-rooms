@@ -1,6 +1,6 @@
 # Opencode
 
-**Purpose:** Decisions about the opencode backend for the Envelopes Tool.
+**Purpose:** Decisions about the opencode backend for the Rooms PoC.
 
 ## Decision: Opencode Is The Only Backend
 
@@ -10,7 +10,7 @@
 
 **Decision:** Support opencode only for the PoC, on both sides. Keep the tool contract neutral: no opencode types outside the adapter and the identity object.
 
-**Consequences:** One adapter to build; another manager means another adapter, not a contract change.
+**Consequences:** One adapter to build; another manager means another adapter, not a contract change. This scoping applies to the PoC only — the product direction is MCP with runtime adapters (see the product ADRs in `art-rooms/knowledge/adr/`).
 
 ## Decision: Adopt `@opencode-ai/sdk`
 

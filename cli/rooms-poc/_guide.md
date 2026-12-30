@@ -14,12 +14,10 @@ Agents SHOULD scan these files for relevant clarifications when faced with ambig
 ## Package Layout
 
 ```
-_guide.md           — this file
 _records/           — package record
 knowledge/          — index, overview, and architecture docs
 src/                — the CLI source
 test/               — integration tests against the built bundle
-CHANGELOG.md
 ```
 
 ## Records Management

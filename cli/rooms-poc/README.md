@@ -8,9 +8,7 @@
 
 ## Installation
 
-This package is not published to a registry. Build it locally from the
-Art Rooms repository root (`npm ci`), then run the package scripts from
-this directory.
+This package is not published to a registry. Build it locally from the Art Rooms repository root (`npm ci`), then run the package scripts from this directory.
 
 ## Usage
 

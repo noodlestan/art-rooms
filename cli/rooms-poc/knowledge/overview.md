@@ -1,16 +1,16 @@
-# Overview: Envelopes Tool
+# Overview: Art Rooms PoC
 
-**Purpose:** Orient users and contributors to the Envelopes Tool package.
+**Purpose:** Orient users and contributors to the Art Rooms PoC package.
 
 ## What
 
-The Envelopes Tool sends envelopes between agent sessions and lists known identities. It is an agent-facing tool first: `send envelope` accepts the envelope parts (`to`, `from`, `content`, optional `report-to`) and model params (`model`, optional variant/effort), returns an identity object for the receiver, and creates a session for the receiver when it does not exist. `list identities` shows what the tool knows.
+The Rooms PoC (`@art-rooms/poc`, bin `art-rooms-poc`) sends envelopes between agent sessions and lists known identities. It is a throwaway proof of concept: `send envelope` accepts the envelope parts (`to`, `from`, `content`, optional `report-to`) and model params (`model`, optional variant/effort), returns an identity object for the receiver, and creates a session for the receiver when it does not exist. `list identities` shows what the tool knows.
 
 The envelope contract is owned by `$WORKSPACE/.agents/skills/envelopes/SKILL.md`: the tool transports envelopes and never re-implements their semantics or parses their content.
 
 ## Opencode First
 
-Opencode is the only supported agent manager (tool installation) and agent server (session backend) for the PoC. The tool contract stays manager-neutral:
+Opencode is the only supported agent manager (tool installation) and agent server (session backend) for the PoC. This scoping applies to the PoC only — the product direction is MCP with runtime adapters (see the product ADRs in `art-rooms/knowledge/adr/`). The tool contract stays manager-neutral:
 
 - envelope parts and model params are plain values;
 - backend-specific types (session ids, provider/model ids) stay inside the identity object and the adapter;
