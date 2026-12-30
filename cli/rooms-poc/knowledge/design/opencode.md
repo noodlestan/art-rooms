@@ -1,116 +1,101 @@
 # Design: Opencode
 
-**Purpose:** Define the opencode client design: how the tool connects to the server, which operations it uses, how identities map to sessions, the verified server/SDK combination, and the client wrapper specification.
+**Purpose:** Define the opencode client design: how the tool attaches to a running opencode service, identifies sessions, and delivers messages for processing.
 
 ## Connection
 
-- Client: `@opencode-ai/sdk@1.19.6` (v1 client) against a server from the matched `opencode-ai@1.19.6` pair (see [../adr/opencode.md](../adr/opencode.md)).
-- Base URL resolution: `--server` flag > `OPENCODE_SERVER_URL` environment variable > spawned local server. There is no fixed default port: `opencode serve` binds a chosen/random port and prints `opencode server listening on <url>` at startup.
-- Authentication: a server started with `OPENCODE_SERVER_PASSWORD` set requires basic auth `opencode:<password>`; without it the server is unsecured (warning printed). The client config carries the password from `OPENCODE_SERVER_PASSWORD`.
-- API paths are unprefixed on the v1 server (`/session`, `/config/providers`, …). The v2 server line (2.x) serves a web app at those paths — see Research Findings.
+- Client: `@opencode/client@2.2.5`, pinned exactly to the installed server generation (see [../adr/opencode.md](../adr/opencode.md)). Startup verifies `server.info().version` against the pin and fails loudly on mismatch — the v2 API is experimental.
+- Attach (local mode): `Service.discover()` from `@opencode/client/service` reads the background service registration file (`$XDG_STATE_HOME/opencode/service.json`, default `~/.local/state/opencode/service.json`: `{id, version, url, pid, password}`) and attaches to the already-running service. It spawns and stops nothing.
+- Authentication: basic auth via `Service.headers(endpoint)`.
+- Remote mode: explicit server URL plus credentials from configuration (never logged), exposed as `--server` on the CLI.
+- The CLI never stops the shared service (`Service.stop()` is forbidden in attach mode). Sessions in `--standalone`/`--server` processes are invisible to discovery; the CLI targets the same service the user's TUI uses.
 
 ## Server Operations
 
-| Operation       | Request                                                                  | Used for                                  |
-| --------------- | ------------------------------------------------------------------------ | ----------------------------------------- |
-| List sessions   | `session.list()` — `GET /session?directory=&limit=&search=`              | Resolving identities, activity timestamps |
-| Create session  | `session.create({title})` — `POST /session`                              | Starting a receiver session               |
-| Get session     | `session.get({sessionID})`                                               | Inspecting one session                    |
-| Delete session  | `session.delete({sessionID})`                                            | Rollback, stale-session purge             |
-| List providers  | `config.providers()` — `GET /config/providers`                           | Model validation                          |
-| Deliver message | `session.prompt({sessionID, model?, agent?, variant?, noReply?, parts})` | Sending the envelope content              |
-
-Model/agent parameters are **per-prompt** on the v1 server: create accepts only `parentID` and `title`. The wrapper maps CLI `--model <provider/model>` to `{providerID, modelID}`, `--variant` to `variant`, and the addressed identity's agent mode to `agent`, all on the delivery prompt.
+| Operation       | Call                                                                   | Used for                                                 |
+| --------------- | ---------------------------------------------------------------------- | -------------------------------------------------------- |
+| Attach          | `Service.discover()`                                                   | Locate the running service (url, pid, password, version) |
+| Version check   | `server.info()`                                                        | Verify the pinned generation before any work             |
+| List sessions   | `session.list({search, directory, parentID, archived, limit, cursor})` | Resolving identities                                     |
+| Get session     | `session.get({sessionID})`                                             | Verifying a resolved identity                            |
+| Active sessions | `session.active()`                                                     | Running-state snapshot                                   |
+| Create session  | `session.create({title, agent, model, location, metadata})`            | Starting a receiver session                              |
+| Delete session  | `session.remove({sessionID})`                                          | Rollback, probe cleanup                                  |
+| Deliver message | `session.prompt({sessionID, id, text, metadata, delivery, resume})`    | Sending an envelope for processing                       |
+| Inbox           | `session.inbox.list({sessionID})`                                      | Confirming enqueue → delivery transition                 |
+| Messages        | `message.list({sessionID, limit, order})`                              | Confirming processing and replies                        |
+| Wait            | `session.wait({sessionID})` (experimental)                             | Awaiting execution stop                                  |
+| Events          | `event.subscribe({types, signal})`                                     | Observing execution lifecycle live                       |
 
 ## Identity Mapping
 
-- Identity is carried by the session title using the convention `envelope:{room}:{identity}`; `list identities` strips the prefixes and filters by the addressed room.
-- Uniqueness is assumed within the room on the server the tool connects to, so rooms sharing one server cannot collide.
-- Session objects carry `agent` and `model {id, providerID, variant}` once the session has run; before that the wrapper reports the requested params, never fabricated values.
-- Activity status comes from session timestamps (`time.updated`); stale sessions can be filtered or purged via delete.
+- Stable identity is the session id (`ses_…`); titles are mutable and non-unique, so addressing resolves through listing, never by title alone.
+- Rooms PoC titles use the convention `envelope:{room}:{identity}`. Resolution: `session.list` scoped by directory/project with title search, then client-side exact title/metadata filtering, then verification with `session.get`. Ambiguity (zero or multiple matches) fails resolution.
+- Session `metadata` is persisted opaque JSON, inherited by children, and not server-filterable — filter client-side. Message `metadata` is stored but invisible to the model; envelopes themselves travel in `text`.
+- Activity comes from `session.active()` plus `time.updated` timestamps.
 
 ## Flows
 
 `send envelope`:
 
-1. Validate parameters (including the addressed room, default `main`).
-2. Connect to the server (spawned or external) and check reachability.
-3. Resolve the identity in the addressed room from the session list.
-4. If absent, create the session with the room-qualified title convention.
-5. Deliver the envelope content as a text-part prompt with the resolved model/agent/variant.
+1. Attach via discovery (or remote override) and verify server version.
+2. Subscribe to events before sending (bounded buffer, fast consumer).
+3. Resolve the receiver identity in the addressed room; if absent, create the session (title convention, agent mode, model params, metadata) in the target directory.
+4. Deliver with `session.prompt`: caller-generated idempotency `id`, envelope content as `text`, correlation `metadata`, `delivery: "steer"` by default (`--queue` for no-overtaking), `resume` unset so execution starts.
+5. Confirm processing via the inbox→message transition (same message id), execution events, and/or `session.wait` — never trust the enqueue acknowledgement alone.
 6. Return the identity object (including `room`).
 
 `list identities`:
 
-1. Connect to the server and check reachability.
-2. List sessions, keep the ones matching the identity convention for the addressed room.
-3. Return identity objects with last activity.
+1. Attach and verify version.
+2. Paginate `session.list`, filter to the addressed room's titles/metadata client-side.
+3. Return identity objects with activity state.
 
-## Research Findings (2026-12-30)
+## Verification (2026-12-30)
 
-Evaluated against the needs of the command-surface plan; spikes ran on isolated servers with scratch data directories (user session store never mutated).
+Against the running background service (`opencode v2.2.5`, discovered at its registered URL), with disposable probe sessions (deleted afterwards):
 
-**Version matrix:**
-
-| Server                      | SDK                                           | Result                                                                                                                                                                                                                                                  |
-| --------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| opencode v2.2.5 (installed) | `@opencode-ai/sdk@1.19.6` (v1 and v2 clients) | List/create/get/delete work over `/api` with basic auth; prompt routes (`/message`, `/prompt_async`) return bare 404; SDK spawn helper times out (parses `opencode server listening`, binary prints `server listening`); no 2.x server published to npm |
-| opencode-ai 1.19.6 (npm)    | `@opencode-ai/sdk@1.19.6` (v1 client)         | **Verified end-to-end** (below)                                                                                                                                                                                                                         |
-
-**Verified on the 1.19.6 pair:**
-
-- `session.list()` returns sessions sorted by recent update with `id, slug, projectID, directory, path, title, version, time` plus `agent` and `model {id, providerID, variant}` after activity.
-- `session.create({title})` works; `session.get` on an unknown id returns a structured error; `session.delete` removes the session (`search` query confirms).
-- `session.prompt` with an explicit `model` (and `variant`, `agent`) delivers and records messages; `messages` returns user/assistant entries. `noReply: true` inserts a user message without generating a reply.
-- `config.providers()` lists providers and their model ids — usable for model validation. (Aliases exist: `opencode/muse-ember-1.1-free` prompts successfully although the listed id is `muse-ember-1.1`.)
-- Unknown model at prompt: server rejects with `ProviderModelNotFoundError` (visible in server logs); the SDK surfaces a generic `UnknownError {message, ref}`.
-- Prompting **without** an explicit model failed (`AI_APICallError` in server logs) in the spike environment — the wrapper must always resolve an explicit model.
-- Connection failure throws (`TypeError: fetch failed`) rather than returning an error object; HTTP failures return `{error}`.
-- There is no health call on the v1 client; `session.list({limit: 1})` serves as the reachability probe.
-
-## V2 Evaluation (2026-12-30, follow-up)
-
-The v2 generation (installed server 2.2.5) has two published SDK candidates, both evaluated after the main research:
-
-| Candidate                                                                             | Create                                                | Prompt                                            | Execution to reply                                                                                                                                    | Persistence across invocations                                                      |
-| ------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `@opencode/sdk@2.7.0` embedded (`OpenCode.create()`)                                  | Full params: `agent`, `model`, `metadata`, `location` | Enqueues inbox user message (`delivery: "steer"`) | Starts, then fails: `Agent not found: "build"` — bare host loads no agents/models (`model.list` empty until catalog refresh)                          | **Per-host ephemeral**: a second host instance cannot see the first host's sessions |
-| `@opencode/client@2.7.0` network vs spawned 2.2.5 (`baseUrl` = host root, basic auth) | Full params + metadata                                | Enqueues inbox user message                       | Not observed: session never became active, no assistant message within 180 s (trigger unresolved; an event-subscription probe hung and was abandoned) | Server store (shared)                                                               |
-
-Error shapes on v2 are cleaner: thrown structured errors (`SessionNotFoundError`, `ClientError`) and execution failures recorded as `idle` messages with `error {type, message}` (example: `provider.no-route` for an unknown model).
-
-**Conclusion:** neither v2 candidate is verified end-to-end for PoC CLI semantics (cross-invocation persistence plus recipient execution). The embedded host remains the product-direction candidate for the future long-running service, pending instance wiring for agents/models and a persistent store. The 1.19.6 pin below therefore stands for the PoC; see the ADR amendment in `adr/opencode.md`.
+- `Service.discover()` returned the live service; `server.info()` reported version `2.2.5` with matching pid/url.
+- `session.create` persisted title, metadata and location; the probe was found by title search and directory filter, and verified by `session.get`.
+- `session.prompt` acknowledged in ~0.7s (`delivery: "steer"`); execution followed (inbox delivered → execution started/succeeded), the assistant reply and `idle` marker appeared in `message.list`, and `session.wait` returned at completion.
+- Re-sending with the same message id returned the original acknowledgement without duplicating the message.
+- Busy-session semantics probed: `steer` injects at the next step boundary within the turn; `queue` waits until the prior turn completes; `resume: false` leaves the item inbox-only until a later trigger.
+- Cleanup verified: `session.remove` deletes the probe (`session.get` then reports not found).
 
 ## Client Wrapper Specification
 
-The wrapper (`src/private/opencode/`) owns all server interaction behind one internal interface; commands never touch the SDK directly.
+The wrapper (`src/private/opencode/`) owns all server interaction; commands never call the client directly.
 
 **Lifecycle:**
 
-- Resolve target: external `--server`/`OPENCODE_SERVER_URL` (with `OPENCODE_SERVER_PASSWORD` when set), else spawn `opencode` (binary from `OPENCODE_BIN`, default `PATH` lookup) with a wrapper-generated `OPENCODE_SERVER_PASSWORD`, capturing the `opencode server listening on <url>` line; close on exit. The spawned server must be the pinned 1.19.6 pair; a foreign server version will fail operations and surface as `SERVER_ERROR`.
-- Client: `createOpencodeClient({baseUrl, directory, headers})` with `directory` from config (the project the server is scoped to).
+- Configure: local discovery (registration file, overridable) or remote URL + auth; expected version defaults to the pinned client version; directory/project act as list filters, not client cwd.
+- Attach: `Service.discover()` (poll with backoff while waiting for a service in long-running mode; error when absent in pure-attach mode), then version verification. `Service.ensure()` (spawns/replaces a mismatched service) is not used.
+- Stay available: keep the event subscription alive with a bounded buffer and fast consumer; events are live-only with no replay — on disconnect, resubscribe and resync via inbox/message/active polls. Re-resolve title→id and re-verify pid/version per send.
+- Shutdown: abort event/request signals and exit. There is no client close; never stop the shared service.
 
 **Operations:**
 
-| Wrapper operation                                      | SDK call                          | Notes                                                                                             |
-| ------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `probe()`                                              | `session.list({limit: 1})`        | Reachability; throws → `SERVER_ERROR`                                                             |
-| `listSessions()`                                       | `session.list()`                  | Room filtering happens in the caller via titles                                                   |
-| `createSession({title})`                               | `session.create({body: {title}})` | Agent/model are per-prompt, not create-time                                                       |
-| `getSession(id)`, `deleteSession(id)`                  | `session.get/delete`              | Delete is best-effort rollback                                                                    |
-| `listProviderModels()`                                 | `config.providers()`              | Model validation source                                                                           |
-| `deliver(id, {model, agent, variant, parts, noReply})` | `session.prompt(...)`             | Default delivery is a sync prompt (recipient processes a turn); `noReply` insert mode is reserved |
+| Wrapper operation                         | Client call                                 | Notes                                                            |
+| ----------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------- |
+| `attach()`                                | `Service.discover()` + `server.info()`      | Version mismatch → `SERVER_ERROR` naming expected/observed       |
+| `listSessions({directory, search})`       | `session.list` (paginated)                  | Caller filters by room title/metadata                            |
+| `resolveIdentity(room, name)`             | list + `session.get`                        | Zero/multiple matches → `UNKNOWN_IDENTITY`                       |
+| `createSession({...})`                    | `session.create`                            | Agent/model/metadata/location set at create                      |
+| `deliver(id, {text, metadata, delivery})` | `session.prompt`                            | Idempotency id per logical envelope; steer default, queue opt-in |
+| `confirmDelivered(id, messageId)`         | inbox/message polls, `session.wait`, events | Enqueue ack alone is not delivery                                |
+| `removeSession(id)`                       | `session.remove`                            | Best-effort rollback/cleanup                                     |
 
-**Model resolution:** requested `--model <provider/model>` + `--variant` > configured default from config > `INVALID_MODEL`. Always explicit (see Research Findings). Validate against `listProviderModels()` when available; aliases may prompt successfully even when not listed verbatim, so a listed-miss is a warning-level signal, while a server prompt rejection after validation maps below.
+**Model handling:** `--model <provider/model>` and `--variant` map to create-time `model {id, providerID, variant}`; the addressed identity's agent mode maps to create-time `agent`. Validate against the server's model listing when available; an execution failure recorded as an `idle` message with `provider.no-route` maps to `INVALID_MODEL`.
 
 **Error mapping** (onto `design/errors.md`):
 
-| Condition                                                                                           | Code                                                                                     |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Network throw / unreachable / spawn failure                                                         | `SERVER_ERROR`                                                                           |
-| HTTP error on list/create/get/delete                                                                | `SERVER_ERROR` (get on unknown id → `UNKNOWN_IDENTITY` at call sites that resolve by id) |
-| Requested model fails provider validation                                                           | `INVALID_MODEL`                                                                          |
-| Prompt rejected after validation (including server-side model-not-found surfaced as `UnknownError`) | `DELIVERY_FAILED`, message carries the server ref                                        |
-| Create rejected                                                                                     | `SESSION_START_FAILED`                                                                   |
+| Condition                                                                         | Code                   |
+| --------------------------------------------------------------------------------- | ---------------------- |
+| No service discovered, version mismatch, unreachable server, unexpected status    | `SERVER_ERROR`         |
+| Identity unresolved or ambiguous in the addressed room                            | `UNKNOWN_IDENTITY`     |
+| Requested model unavailable (validation or `provider.no-route` execution failure) | `INVALID_MODEL`        |
+| Session creation rejected                                                         | `SESSION_START_FAILED` |
+| Prompt rejected, or execution failed before the message was delivered             | `DELIVERY_FAILED`      |
+| Invalid CLI parameters                                                            | `INVALID_PARAMS`       |
 
-**Config inputs:** `--server`, `OPENCODE_SERVER_URL`, `OPENCODE_SERVER_PASSWORD`, `OPENCODE_BIN`, `--room` (default `main`), `--model`, `--variant`, project `directory`. Resolution order everywhere: CLI flag > environment > config file > built-in default.
+**Config inputs:** `--service-file`, `--server`, `OPENCODE_SERVER_URL`, auth environment, `--expected-version`, `--room` (default `main`), `--model`, `--variant`, `--queue`. Resolution order: CLI flag > environment > config file > built-in default.
