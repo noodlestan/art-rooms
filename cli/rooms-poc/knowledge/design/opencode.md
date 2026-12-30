@@ -68,6 +68,19 @@ Evaluated against the needs of the command-surface plan; spikes ran on isolated 
 - Connection failure throws (`TypeError: fetch failed`) rather than returning an error object; HTTP failures return `{error}`.
 - There is no health call on the v1 client; `session.list({limit: 1})` serves as the reachability probe.
 
+## V2 Evaluation (2026-12-30, follow-up)
+
+The v2 generation (installed server 2.2.5) has two published SDK candidates, both evaluated after the main research:
+
+| Candidate                                                                             | Create                                                | Prompt                                            | Execution to reply                                                                                                                                    | Persistence across invocations                                                      |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `@opencode/sdk@2.7.0` embedded (`OpenCode.create()`)                                  | Full params: `agent`, `model`, `metadata`, `location` | Enqueues inbox user message (`delivery: "steer"`) | Starts, then fails: `Agent not found: "build"` — bare host loads no agents/models (`model.list` empty until catalog refresh)                          | **Per-host ephemeral**: a second host instance cannot see the first host's sessions |
+| `@opencode/client@2.7.0` network vs spawned 2.2.5 (`baseUrl` = host root, basic auth) | Full params + metadata                                | Enqueues inbox user message                       | Not observed: session never became active, no assistant message within 180 s (trigger unresolved; an event-subscription probe hung and was abandoned) | Server store (shared)                                                               |
+
+Error shapes on v2 are cleaner: thrown structured errors (`SessionNotFoundError`, `ClientError`) and execution failures recorded as `idle` messages with `error {type, message}` (example: `provider.no-route` for an unknown model).
+
+**Conclusion:** neither v2 candidate is verified end-to-end for PoC CLI semantics (cross-invocation persistence plus recipient execution). The embedded host remains the product-direction candidate for the future long-running service, pending instance wiring for agents/models and a persistent store. The 1.19.6 pin below therefore stands for the PoC; see the ADR amendment in `adr/opencode.md`.
+
 ## Client Wrapper Specification
 
 The wrapper (`src/private/opencode/`) owns all server interaction behind one internal interface; commands never touch the SDK directly.
