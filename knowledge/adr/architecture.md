@@ -8,7 +8,7 @@
 
 **Context:** Messaging, session management and delivery must be available to agent tools, CLI clients and a future web UI.
 
-**Decision:** Implement a messaging service as the central owner of rooms, identities, sessions, envelopes, delivery and observable state.
+**Decision:** Implement a messaging service as the central owner of rooms, identities, sessions, envelopes, delivery and observable state. It persists rooms, identities and sent-message history in a database (storage shape deferred to service design); it attaches to an existing opencode server or launches one when none is running.
 
 **Consequences:** Interfaces are clients of the service. Business logic does not live in the CLI, MCP server or native tool adapters.
 

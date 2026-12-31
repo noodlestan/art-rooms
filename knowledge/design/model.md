@@ -64,3 +64,5 @@ Room 1──* Identity *──0..1 Session (runtime-owned, via adapter)
 Identity *──1 AgentMode
 Envelope ── from Identity, to Identity, report-to Identity (resolved in Envelope.room)
 ```
+
+**Persistence:** The service persists rooms, identities and sent envelopes in a database. The PoC process holds them in memory only — a restart forgets them.
