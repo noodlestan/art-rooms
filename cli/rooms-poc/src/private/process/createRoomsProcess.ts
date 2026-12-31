@@ -1,0 +1,211 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+
+import type { MessageLevel } from '@art-lib/logger';
+
+import type { RoomsConfig } from '../../config/types.js';
+import { RoomsError } from '../opencode/RoomsError.js';
+import { createOpencodeClient } from '../opencode/createOpencodeClient.js';
+import type { OpencodeClient } from '../opencode/types.js';
+
+import {
+	HTTP_STATUS_NOT_FOUND,
+	HTTP_STATUS_OK,
+	PROCESS_HEALTH_PATH,
+	PROCESS_IDENTITIES_PATH,
+} from './constants.js';
+import { createIdentityRegistry } from './createIdentityRegistry.js';
+import { mapRegistryEntryToIdentity } from './private/mapRegistryEntryToIdentity.js';
+import type { IdentityRegistry, RoomsProcess, RoomsProcessOptions } from './types.js';
+
+type ListenParameters = {
+	hostname: string;
+	port: number;
+};
+
+function readListenParameters(endpoint: string): ListenParameters {
+	let url: URL;
+
+	try {
+		url = new URL(endpoint);
+	} catch (error) {
+		throw new RoomsError('INVALID_PARAMS', `Invalid process endpoint '${endpoint}'.`, {
+			cause: error,
+		});
+	}
+
+	if (url.protocol !== 'http:') {
+		throw new RoomsError(
+			'INVALID_PARAMS',
+			`Invalid process endpoint '${endpoint}': expected an http URL.`,
+		);
+	}
+
+	const port = url.port.length > 0 ? Number(url.port) : 80;
+	const hostname = url.hostname.length > 0 ? url.hostname : '127.0.0.1';
+
+	return {
+		hostname,
+		port,
+	};
+}
+
+function readServerAddress(httpServer: Server, hostname: string): string {
+	const serverAddress = httpServer.address();
+	const host = hostname.includes(':') ? `[${hostname}]` : hostname;
+
+	if (serverAddress === null || typeof serverAddress === 'string') {
+		return `http://${host}`;
+	}
+
+	return `http://${host}:${serverAddress.port}`;
+}
+
+function writeJsonResponse(response: ServerResponse, statusCode: number, body: unknown): void {
+	response.writeHead(statusCode, { 'content-type': 'application/json' });
+	response.end(JSON.stringify(body));
+}
+
+function handleRequest(
+	request: IncomingMessage,
+	response: ServerResponse,
+	registry: IdentityRegistry,
+): void {
+	const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+
+	if (request.method === 'GET' && url.pathname === PROCESS_HEALTH_PATH) {
+		writeJsonResponse(response, HTTP_STATUS_OK, { ok: true });
+		return;
+	}
+
+	if (request.method === 'GET' && url.pathname === PROCESS_IDENTITIES_PATH) {
+		const identities = registry.list().map(mapRegistryEntryToIdentity);
+		writeJsonResponse(response, HTTP_STATUS_OK, {
+			ok: true,
+			identities,
+		});
+		return;
+	}
+
+	writeJsonResponse(response, HTTP_STATUS_NOT_FOUND, {
+		ok: false,
+		error: {
+			code: 'INVALID_PARAMS',
+			message: `Unknown route: ${request.method ?? 'UNKNOWN'} ${url.pathname}`,
+		},
+	});
+}
+
+async function consumeEvents(
+	client: OpencodeClient,
+	signal: AbortSignal,
+	log: (message: string, level?: MessageLevel) => void,
+): Promise<void> {
+	try {
+		const events = client.subscribeEvents({ signal });
+		const iterator = events[Symbol.asyncIterator]();
+
+		while (true) {
+			const next = await iterator.next();
+			if (next.done === true) {
+				break;
+			}
+		}
+	} catch (error) {
+		if (signal.aborted) {
+			return;
+		}
+		const detail = error instanceof Error ? error.message : String(error);
+		log(`Event subscription failed: ${detail}`, 'warning');
+	}
+}
+
+export function createRoomsProcess(
+	config: RoomsConfig,
+	options: RoomsProcessOptions = {},
+): RoomsProcess {
+	const registry = createIdentityRegistry();
+	const client = createOpencodeClient(config, options.opencodeDependencies);
+	const abortController = new AbortController();
+	let server: Server | undefined;
+	let currentAddress: string | undefined;
+
+	function log(message: string, level: MessageLevel = 'info'): void {
+		if (options.logger === undefined) {
+			return;
+		}
+		options.logger.log({
+			level,
+			text: message,
+			ts: Date.now(),
+		});
+	}
+
+	async function start(): Promise<string> {
+		if (currentAddress !== undefined) {
+			return currentAddress;
+		}
+
+		await client.attach();
+
+		const sessions = await client.listSessions();
+		const seed = registry.seedFromSessions(sessions);
+
+		for (const ambiguous of seed.ambiguous) {
+			log(
+				`Skipped ambiguous identity '${ambiguous.identity}': matching sessions ${ambiguous.sessionIds.join(', ')}.`,
+				'warning',
+			);
+		}
+
+		const listen = readListenParameters(config.endpoint);
+		const httpServer = createServer((request, response) => {
+			handleRequest(request, response, registry);
+		});
+
+		await new Promise<void>((resolve, reject) => {
+			httpServer.once('error', reject);
+			httpServer.listen(listen.port, listen.hostname, () => {
+				resolve();
+			});
+		});
+
+		server = httpServer;
+		currentAddress = readServerAddress(httpServer, listen.hostname);
+		consumeEvents(client, abortController.signal, log);
+
+		return currentAddress;
+	}
+
+	async function stop(): Promise<void> {
+		abortController.abort();
+		client.dispose();
+
+		if (server === undefined) {
+			return;
+		}
+
+		const httpServer = server;
+		server = undefined;
+		currentAddress = undefined;
+
+		await new Promise<void>((resolve, reject) => {
+			httpServer.close(error => {
+				if (error !== undefined) {
+					reject(error);
+					return;
+				}
+				resolve();
+			});
+		});
+	}
+
+	return {
+		start,
+		stop,
+		address(): string | undefined {
+			return currentAddress;
+		},
+		registry,
+	};
+}

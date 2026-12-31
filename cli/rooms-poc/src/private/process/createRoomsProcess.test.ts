@@ -1,0 +1,198 @@
+import { createLoggerMock } from '@art-lib/logger/test-helpers/logger/createLoggerMock.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import { makeRoomsConfigFixture } from '../../test/helpers/config/makeRoomsConfigFixture.js';
+import { createOpencodeApiMock } from '../../test/helpers/opencode/createOpencodeApiMock.js';
+import { createOpencodeSdkDependenciesMock } from '../../test/helpers/opencode/createOpencodeSdkDependenciesMock.js';
+import { makeSessionFixture } from '../../test/helpers/session/makeSessionFixture.js';
+import { RoomsError } from '../opencode/RoomsError.js';
+
+import { createRoomsProcess } from './createRoomsProcess.js';
+import { requestRoomsProcess } from './requestRoomsProcess.js';
+
+function makeServerInfo() {
+	return {
+		version: '2.2.5',
+		pid: 123,
+		urls: ['http://127.0.0.1:4096'],
+		paths: { tmp: '/tmp' },
+	};
+}
+
+function makeAbortableEvents() {
+	return (options?: { signal?: AbortSignal }) => ({
+		[Symbol.asyncIterator]() {
+			return {
+				async next(): Promise<IteratorResult<unknown>> {
+					await new Promise<void>(resolve => {
+						if (options?.signal?.aborted) {
+							resolve();
+							return;
+						}
+						options?.signal?.addEventListener('abort', () => resolve(), { once: true });
+					});
+					return { done: true, value: undefined };
+				},
+			};
+		},
+	});
+}
+
+function setup(endpoint = 'http://127.0.0.1:0') {
+	const { api, mocks } = createOpencodeApiMock();
+	const { dependencies, mocks: dependencyMocks } = createOpencodeSdkDependenciesMock(api);
+	const logger = createLoggerMock();
+	const config = makeRoomsConfigFixture({ endpoint });
+	const process = createRoomsProcess(config, {
+		logger,
+		opencodeDependencies: dependencies,
+	});
+	return { api, mocks, dependencyMocks, logger, config, process };
+}
+
+describe('createRoomsProcess', () => {
+	it('WHEN started it attaches, seeds identities, serves requests, and shuts down cleanly', async () => {
+		const { mocks, dependencyMocks, logger, config, process } = setup();
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({
+			data: [
+				makeSessionFixture({
+					id: 'ses_1',
+					title: 'envelope:main:alpha',
+					agent: 'build',
+					model: { id: 'model', providerID: 'provider' },
+				}),
+				makeSessionFixture({ id: 'ses_2', title: 'envelope:main:twin' }),
+				makeSessionFixture({ id: 'ses_3', title: 'envelope:main:twin' }),
+				makeSessionFixture({ id: 'ses_4', title: 'unrelated' }),
+			],
+			cursor: {},
+		});
+		mocks.eventSubscribe.mockImplementation(makeAbortableEvents());
+
+		const address = await process.start();
+
+		expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+		expect(process.address()).toBe(address);
+		expect(dependencyMocks.discover).toHaveBeenCalledWith({
+			file: config.serviceFile,
+		});
+		expect(process.registry.list()).toEqual([
+			{
+				identity: 'alpha',
+				room: 'main',
+				sessionId: 'ses_1',
+				agent: 'build',
+				model: 'provider/model',
+			},
+		]);
+		expect(vi.mocked(logger.log).mock.calls[0]?.[0]).toMatchObject({
+			level: 'warning',
+		});
+		expect(vi.mocked(logger.log).mock.calls[0]?.[0]?.text).toContain(
+			"Skipped ambiguous identity 'twin'",
+		);
+		expect(mocks.eventSubscribe).toHaveBeenCalledTimes(1);
+		const subscribeOptions = mocks.eventSubscribe.mock.calls[0]?.[0];
+		expect(subscribeOptions.signal).toBeInstanceOf(AbortSignal);
+		expect(subscribeOptions.signal.aborted).toBe(false);
+
+		const healthResponse = await fetch(`${address}/health`);
+		expect(healthResponse.status).toBe(200);
+		expect(await healthResponse.json()).toEqual({ ok: true });
+
+		const identities = await requestRoomsProcess(address, '/identities');
+		expect(identities).toEqual({
+			ok: true,
+			identities: [
+				{
+					identity: 'alpha',
+					room: 'main',
+					sessionId: 'ses_1',
+					agent: 'build',
+					model: 'provider/model',
+				},
+			],
+		});
+
+		const notFoundResponse = await fetch(`${address}/unknown`);
+		expect(notFoundResponse.status).toBe(404);
+		expect(await notFoundResponse.json()).toEqual({
+			ok: false,
+			error: {
+				code: 'INVALID_PARAMS',
+				message: 'Unknown route: GET /unknown',
+			},
+		});
+
+		const secondStart = await process.start();
+		expect(secondStart).toBe(address);
+		expect(mocks.sessionList).toHaveBeenCalledTimes(1);
+
+		await process.stop();
+
+		expect(subscribeOptions.signal.aborted).toBe(true);
+		expect(process.address()).toBeUndefined();
+		await expect(fetch(`${address}/health`)).rejects.toThrow();
+
+		await expect(process.stop()).resolves.toBeUndefined();
+	});
+
+	it('WHEN stopped before start it resolves', async () => {
+		const { process } = setup();
+
+		await expect(process.stop()).resolves.toBeUndefined();
+	});
+
+	it('WHEN the endpoint is invalid it throws INVALID_PARAMS', async () => {
+		const { mocks, process } = setup('not-a-url');
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [], cursor: {} });
+
+		const promise = process.start();
+
+		await expect(promise).rejects.toBeInstanceOf(RoomsError);
+		await expect(promise).rejects.toMatchObject({
+			code: 'INVALID_PARAMS',
+			message: "Invalid process endpoint 'not-a-url'.",
+		});
+	});
+
+	it('WHEN the endpoint is not http it throws INVALID_PARAMS', async () => {
+		const { mocks, process } = setup('ftp://127.0.0.1:4096');
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [], cursor: {} });
+
+		const promise = process.start();
+
+		await expect(promise).rejects.toMatchObject({
+			code: 'INVALID_PARAMS',
+			message: "Invalid process endpoint 'ftp://127.0.0.1:4096': expected an http URL.",
+		});
+	});
+
+	it('WHEN the event subscription fails it logs a warning', async () => {
+		const { mocks, logger, process } = setup();
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [], cursor: {} });
+		mocks.eventSubscribe.mockReturnValue({
+			[Symbol.asyncIterator]() {
+				return {
+					async next(): Promise<IteratorResult<unknown>> {
+						throw new Error('stream down');
+					},
+				};
+			},
+		});
+
+		await process.start();
+		await new Promise(resolve => setTimeout(resolve, 0));
+
+		expect(vi.mocked(logger.log).mock.calls[0]?.[0]).toMatchObject({
+			level: 'warning',
+			text: 'Event subscription failed: stream down',
+		});
+
+		await process.stop();
+	});
+});

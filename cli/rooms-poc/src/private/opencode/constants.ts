@@ -1,0 +1,2 @@
+export const CONFIRMATION_POLL_INTERVAL_MS = 100;
+export const MESSAGE_PAGE_LIMIT = 50;

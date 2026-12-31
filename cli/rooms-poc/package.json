@@ -30,6 +30,12 @@
     "node": ">=22"
   },
   "type": "module",
+  "exports": {
+    "./config": {
+      "types": "./dist/config/index.d.ts",
+      "import": "./dist/config/index.mjs"
+    }
+  },
   "sideEffects": false,
   "scripts": {
     "dev": "esbuild-cli-watch",
@@ -48,5 +54,8 @@
     "@art-lib/operations": "0.0.4",
     "@opencode/client": "2.2.5",
     "commander": "12.0.0"
+  },
+  "devDependencies": {
+    "vitest": "5.0.5"
   }
 }
