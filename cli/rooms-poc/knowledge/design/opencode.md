@@ -34,7 +34,8 @@
 - Stable identity is the session id (`ses_…`); titles are mutable and non-unique, so derivation never trusts a title alone and fails on ambiguity.
 - Rooms PoC titles use the convention `envelope:{room}:{identity}`, with the room a process-internal constant (`main`): room is model/persistence detail, not a CLI parameter or a management surface in the PoC.
 - Session `metadata` is persisted opaque JSON, inherited by children, and not server-filterable — filter client-side. Message `metadata` is stored but invisible to the model; envelopes themselves travel in `text`.
-- Activity comes from `session.active()` plus `time.updated` timestamps.
+- Identity names match `^[A-Za-z0-9][A-Za-z0-9_-]*$`. Derivation paginates `session.list` fully (cursor; default page 50) and exact-matches titles client-side — server `search` treats `%`/`_` as wildcards and is never trusted for identity.
+- Activity comes from `session.active()` plus `time.updated` timestamps. Session creation defaults `location.directory` to the process's configured project directory.
 
 ## Flows
 
@@ -62,6 +63,7 @@ Against the running background service (`opencode v2.2.5`, discovered at its reg
 - Re-sending with the same message id returned the original acknowledgement without duplicating the message.
 - Busy-session semantics probed: `steer` injects at the next step boundary within the turn; `queue` waits until the prior turn completes; `resume: false` leaves the item inbox-only until a later trigger.
 - Cleanup verified: `session.remove` deletes the probe (`session.get` then reports not found).
+- Error shapes probed: `session.get`/`session.prompt` on an unknown id throw `SessionNotFoundError` ("Session not found: ses_…"). Creating a session with an unknown model succeeds (the ref is stored, variant defaulted), but execution fails fast: an `idle` message with `outcome: "failed"` and `error {type: "provider.no-route", message: "Model unavailable: <provider>/<model>"}` — the detection path for `INVALID_MODEL`.
 
 ## Client Wrapper Specification
 
@@ -69,7 +71,7 @@ The wrapper (`src/private/opencode/`) owns all server interaction; commands neve
 
 **Lifecycle:**
 
-- Process: a long-running process, started explicitly or lazily on first CLI invocation. Agents talk to it through the CLI commands, which are thin clients over a loopback endpoint. It holds the identity registry in memory (seeded at attach, extended at creation) and nothing else — no database, no web UI; stdout is debug output.
+- Process: a long-running process, started explicitly or lazily on first CLI invocation. Agents talk to it through the CLI commands, which are thin clients over a loopback endpoint. It holds the identity registry in memory (seeded at attach, extended at creation) and nothing else — no database, no web UI; diagnostics go to stderr, and CLI stdout carries only the result contract.
 - Attach once at startup: `Service.discover()` plus version verification. The PoC never launches a server (launch-if-not-running is product scope); an absent service surfaces as an error to the calling CLI command.
 - Stay available: keep the event subscription alive with a bounded buffer and a fast consumer; events are live-only with no replay — on disconnect, resubscribe and resync via inbox/message/active polls. Registered sessions may still be renamed, moved or deleted server-side, so verify with `session.get` on use.
 - Shutdown: abort event/request signals and exit. The registry dies with the process. Never stop the shared service.
@@ -86,17 +88,19 @@ The wrapper (`src/private/opencode/`) owns all server interaction; commands neve
 | `confirmDelivered(id, messageId)`         | inbox/message polls, `session.wait`, events | Enqueue ack alone is not delivery                                             |
 | `removeSession(id)`                       | `session.remove`                            | Best-effort rollback/cleanup                                                  |
 
-**Model handling:** `--model <provider/model>` and `--variant` map to create-time `model {id, providerID, variant}`; the addressed identity's agent mode maps to create-time `agent`. Validate against the server's model listing when available; an execution failure recorded as an `idle` message with `provider.no-route` maps to `INVALID_MODEL`.
+**Model handling:** `--model <provider/model>` and `--variant` map to create-time `model {id, providerID, variant}`; the addressed identity's agent mode maps to create-time `agent`. Params apply at creation only: for an already-registered receiver they are ignored, and the returned identity reports the session's actual agent/model. There is no `--effort` (the server has no effort field). Validate against the server's model listing when available; an execution failure recorded as an `idle` message with `provider.no-route` maps to `INVALID_MODEL` (verified — see Verification).
+
+**Confirmation timeout:** processing confirmation (inbox→message transition and/or assistant reply) is bounded by `--timeout` (default 30s). Timeout maps to `DELIVERY_FAILED`; the message may still process later, and its idempotency id makes a safe re-check possible. `session.wait` alone never confirms delivery.
 
 **Error mapping** (onto `design/errors.md`):
 
 | Condition                                                                         | Code                   |
 | --------------------------------------------------------------------------------- | ---------------------- |
 | No service discovered, version mismatch, unreachable server, unexpected status    | `SERVER_ERROR`         |
-| Identity unresolved or ambiguous in the addressed room                            | `UNKNOWN_IDENTITY`     |
+| Identity reference ambiguous, or session no longer resolves                       | `UNKNOWN_IDENTITY`     |
 | Requested model unavailable (validation or `provider.no-route` execution failure) | `INVALID_MODEL`        |
 | Session creation rejected                                                         | `SESSION_START_FAILED` |
-| Prompt rejected, or execution failed before the message was delivered             | `DELIVERY_FAILED`      |
+| Prompt rejected, execution failed, or confirmation timed out                      | `DELIVERY_FAILED`      |
 | Invalid CLI parameters                                                            | `INVALID_PARAMS`       |
 
-**Config inputs:** `--service-file`, `--server`, `OPENCODE_SERVER_URL`, auth environment, `--expected-version`, `--endpoint` (process loopback), `--model`, `--variant`, `--queue`. Resolution order: CLI flag > environment > config file > built-in default.
+**Config inputs:** see the Configuration table in [cli.md](cli.md) — the single inventory (flags, environment, config file, precedence; version verification applies in local and remote modes).

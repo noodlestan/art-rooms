@@ -7,7 +7,14 @@
 ```json
 {
   "ok": true,
-  "identity": { "identity": "...", "agent": "opencode", "sessionId": "ses_...", "created": true }
+  "identity": {
+    "identity": "...",
+    "room": "main",
+    "agent": "...",
+    "model": "provider/model",
+    "sessionId": "ses_...",
+    "created": true
+  }
 }
 ```
 
@@ -23,14 +30,14 @@
 
 ## Error Codes
 
-| Code                   | Cause                                                                       | Result                                                |
-| ---------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `UNKNOWN_IDENTITY`     | A reference names an identity that cannot be resolved unambiguously in the addressed room | Error; no session created                                      |
-| `INVALID_MODEL`        | The requested model is unavailable (validation or execution `provider.no-route`)          | Error; session creation not attempted, or rolled back          |
-| `INVALID_PARAMS`       | Missing or invalid CLI parameters                                                           | Error; includes a usage hint                                   |
-| `SESSION_START_FAILED` | Session creation failed                                                                    | Error; includes the backend message                            |
-| `DELIVERY_FAILED`      | The prompt was rejected, or execution failed before delivery was confirmed                 | Error; includes the session id                                 |
-| `SERVER_ERROR`         | No service discovered, version mismatch, unreachable server, or malformed response         | Error; includes expected/observed versions when relevant       |
+| Code                   | Cause                                                                                                                                    | Result                                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `UNKNOWN_IDENTITY`     | Identity reference is ambiguous, or names a session that no longer resolves (absence on `send envelope` is create-on-miss, not an error) | Error; no session created                                |
+| `INVALID_MODEL`        | The requested model is unavailable (validation or execution `provider.no-route`)                                                         | Error; session creation not attempted, or rolled back    |
+| `INVALID_PARAMS`       | Missing or invalid CLI parameters                                                                                                        | Error; includes a usage hint                             |
+| `SESSION_START_FAILED` | Session creation failed                                                                                                                  | Error; includes the backend message                      |
+| `DELIVERY_FAILED`      | The prompt was rejected, execution failed, or delivery confirmation timed out                                                            | Error; includes the session id                           |
+| `SERVER_ERROR`         | No service discovered, version mismatch, unreachable server, or malformed response                                                       | Error; includes expected/observed versions when relevant |
 
 ## Rules
 

@@ -4,9 +4,9 @@
 
 ## What
 
-The Rooms PoC (`@art-rooms/poc`, bin `art-rooms-poc`) sends envelopes between agent sessions and lists known identities. It is a throwaway proof of concept run as a long-running process: agents reach it through two CLI commands, it derives identities when sessions are created or discovered at attach and holds them in memory (lost on restart, no database), and restarting it forgets the registry. `send envelope` accepts the envelope parts (`to`, `from`, `content`, optional `report-to`) and model params (`model`, optional variant/effort), returns an identity object for the receiver, and creates a session for the receiver when it does not exist. `list identities` answers "who can I talk to from here". Rooms are internal to its model (single constant room), not a CLI parameter.
+The Rooms PoC (`@art-rooms/poc`, bin `art-rooms-poc`) sends envelopes between agent sessions and lists known identities. It is a throwaway proof of concept run as a long-running process: agents reach it through two CLI commands, it derives identities when sessions are created or discovered at attach and holds them in memory (lost on restart, no database), and restarting it forgets the registry. `send envelope` accepts the envelope parts (`to`, `from`, `content`, optional `report-to`) and model params (`model`, optional variant), returns an identity object for the receiver, and creates a session for the receiver when it does not exist. `list identities` answers "who can I talk to from here". Rooms are internal to its model (single constant room), not a CLI parameter.
 
-The envelope contract is owned by `$WORKSPACE/.agents/skills/envelopes/SKILL.md`: the tool transports envelopes and never re-implements their semantics or parses their content.
+The envelope contract is owned by `$WORKSPACE/.agents/skills/envelopes/SKILL.md`: the tool transports envelopes and never re-implements their semantics or parses their content. The CLI composes the outer `<envelope>` element from the `to`/`from`/`report-to` parts around `--content`.
 
 ## Opencode First
 
