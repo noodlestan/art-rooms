@@ -25,7 +25,7 @@
 }
 ```
 
-- Always exactly one object on stdout with `--json`.
+- Always exactly one object on stdout with `--json` (`{ok, identity}` for `send envelope`, `{ok, identities}` for `list identities`, `{ok:false, error}` on failure).
 - Never claim delivery unless the server accepted the message.
 
 ## Error Codes

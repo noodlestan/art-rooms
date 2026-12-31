@@ -103,4 +103,4 @@ The wrapper (`src/private/opencode/`) owns all server interaction; commands neve
 | Prompt rejected, execution failed, or confirmation timed out                      | `DELIVERY_FAILED`      |
 | Invalid CLI parameters                                                            | `INVALID_PARAMS`       |
 
-**Config inputs:** see the Configuration table in [cli.md](cli.md) — the single inventory (flags, environment, config file, precedence; version verification applies in local and remote modes).
+**Config inputs:** see the Configuration table in [cli.md](cli.md) — the single inventory (flags, environment, precedence flag > environment > built-in default; version verification applies in local and remote modes).

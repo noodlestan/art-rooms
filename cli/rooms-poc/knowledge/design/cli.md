@@ -27,7 +27,7 @@ art-rooms-poc list identities [--server <url>] [--json]
 
 ## Output Contract
 
-Success returns `{ "ok": true, "identity": { … } }`; failure returns `{ "ok": false, "error": { "code": …, "message": … } }` (see [errors.md](errors.md)). With `--json`, exactly one such JSON object is printed on stdout. Without `--json`, a short human line goes to stdout.
+Success returns `{ "ok": true, "identity": { … } }` (`send envelope`) or `{ "ok": true, "identities": [ … ] }` (`list identities`); failure returns `{ "ok": false, "error": { "code": …, "message": … } }` (see [errors.md](errors.md)). With `--json`, exactly one such JSON object is printed on stdout. Without `--json`, a short human line goes to stdout.
 
 One identity shape everywhere (`Identity`):
 
@@ -50,7 +50,7 @@ One identity shape everywhere (`Identity`):
 
 - Long-running process: started explicitly or on first CLI invocation, it discovers the running opencode service, verifies its version, subscribes to events, derives and holds the identity registry in memory, and serves the CLI commands until shutdown — without ever stopping the shared service or launching a server. See [opencode.md](opencode.md).
 - Identities live only in the process registry (seeded from matching sessions at attach, extended at creation; lost on restart). See [opencode.md](opencode.md).
-- Configuration resolution: CLI flag > environment variable > config file > built-in default (see Configuration below).
+- Configuration resolution: CLI flag > environment variable > built-in default (see Configuration below).
 - Exit code is `0` on success and non-zero on error; the error code in the payload carries the detail (see [errors.md](errors.md)).
 
 ## Configuration
