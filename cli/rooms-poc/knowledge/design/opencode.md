@@ -6,6 +6,7 @@
 
 - Client: `@opencode/client@2.2.5`, pinned exactly to the installed server generation (see [../adr/opencode.md](../adr/opencode.md)). Startup verifies `server.info().version` against the pin and fails loudly on mismatch — the v2 API is experimental.
 - Attach (local mode): `Service.discover()` from `@opencode/client/service` reads the background service registration file (`$XDG_STATE_HOME/opencode/service.json`, default `~/.local/state/opencode/service.json`: `{id, version, url, pid, password}`) and attaches to the already-running service. It spawns and stops nothing.
+- The PoC never launches a server — launch-if-not-running is product scope, not PoC scope. An absent service is an error.
 - Authentication: basic auth via `Service.headers(endpoint)`.
 - Remote mode: explicit server URL plus credentials from configuration (never logged), exposed as `--server` on the CLI.
 - The CLI never stops the shared service (`Service.stop()` is forbidden in attach mode). Sessions in `--standalone`/`--server` processes are invisible to discovery; the CLI targets the same service the user's TUI uses.
@@ -29,8 +30,9 @@
 
 ## Identity Mapping
 
-- Stable identity is the session id (`ses_…`); titles are mutable and non-unique, so addressing resolves through listing, never by title alone.
-- Rooms PoC titles use the convention `envelope:{room}:{identity}`. Resolution: `session.list` scoped by directory/project with title search, then client-side exact title/metadata filtering, then verification with `session.get`. Ambiguity (zero or multiple matches) fails resolution.
+- The process holds an in-memory identity registry (name → session id, plus agent/model): derived when sessions are created or first discovered at attach, verified with `session.get`, and lost on restart. `list identities` exposes this registry — "who can I talk to from here".
+- Stable identity is the session id (`ses_…`); titles are mutable and non-unique, so derivation never trusts a title alone and fails on ambiguity.
+- Rooms PoC titles use the convention `envelope:{room}:{identity}`, with the room a process-internal constant (`main`): room is model/persistence detail, not a CLI parameter or a management surface in the PoC.
 - Session `metadata` is persisted opaque JSON, inherited by children, and not server-filterable — filter client-side. Message `metadata` is stored but invisible to the model; envelopes themselves travel in `text`.
 - Activity comes from `session.active()` plus `time.updated` timestamps.
 
@@ -38,18 +40,17 @@
 
 `send envelope`:
 
-1. Attach via discovery (or remote override) and verify server version.
+1. Ensure the process is running; attach was completed at process start.
 2. Subscribe to events before sending (bounded buffer, fast consumer).
-3. Resolve the receiver identity in the addressed room; if absent, create the session (title convention, agent mode, model params, metadata) in the target directory.
+3. Look up the receiver in the in-memory registry; if absent, create the session (title convention, agent mode, model params, metadata) in the target directory and register the identity; verify registered sessions with `session.get` on use.
 4. Deliver with `session.prompt`: caller-generated idempotency `id`, envelope content as `text`, correlation `metadata`, `delivery: "steer"` by default (`--queue` for no-overtaking), `resume` unset so execution starts.
 5. Confirm processing via the inbox→message transition (same message id), execution events, and/or `session.wait` — never trust the enqueue acknowledgement alone.
 6. Return the identity object (including `room`).
 
 `list identities`:
 
-1. Attach and verify version.
-2. Paginate `session.list`, filter to the addressed room's titles/metadata client-side.
-3. Return identity objects with activity state.
+1. Ensure the process is running (started on demand if needed).
+2. Return the in-memory registry entries with a fresh activity snapshot.
 
 ## Verification (2026-12-30)
 
@@ -68,22 +69,22 @@ The wrapper (`src/private/opencode/`) owns all server interaction; commands neve
 
 **Lifecycle:**
 
-- Configure: local discovery (registration file, overridable) or remote URL + auth; expected version defaults to the pinned client version; directory/project act as list filters, not client cwd.
-- Attach: `Service.discover()` (poll with backoff while waiting for a service in long-running mode; error when absent in pure-attach mode), then version verification. `Service.ensure()` (spawns/replaces a mismatched service) is not used.
-- Stay available: keep the event subscription alive with a bounded buffer and fast consumer; events are live-only with no replay — on disconnect, resubscribe and resync via inbox/message/active polls. Re-resolve title→id and re-verify pid/version per send.
-- Shutdown: abort event/request signals and exit. There is no client close; never stop the shared service.
+- Process: a long-running process, started explicitly or lazily on first CLI invocation. Agents talk to it through the CLI commands, which are thin clients over a loopback endpoint. It holds the identity registry in memory (seeded at attach, extended at creation) and nothing else — no database, no web UI; stdout is debug output.
+- Attach once at startup: `Service.discover()` plus version verification. The PoC never launches a server (launch-if-not-running is product scope); an absent service surfaces as an error to the calling CLI command.
+- Stay available: keep the event subscription alive with a bounded buffer and a fast consumer; events are live-only with no replay — on disconnect, resubscribe and resync via inbox/message/active polls. Registered sessions may still be renamed, moved or deleted server-side, so verify with `session.get` on use.
+- Shutdown: abort event/request signals and exit. The registry dies with the process. Never stop the shared service.
 
 **Operations:**
 
-| Wrapper operation                         | Client call                                 | Notes                                                            |
-| ----------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------- |
-| `attach()`                                | `Service.discover()` + `server.info()`      | Version mismatch → `SERVER_ERROR` naming expected/observed       |
-| `listSessions({directory, search})`       | `session.list` (paginated)                  | Caller filters by room title/metadata                            |
-| `resolveIdentity(room, name)`             | list + `session.get`                        | Zero/multiple matches → `UNKNOWN_IDENTITY`                       |
-| `createSession({...})`                    | `session.create`                            | Agent/model/metadata/location set at create                      |
-| `deliver(id, {text, metadata, delivery})` | `session.prompt`                            | Idempotency id per logical envelope; steer default, queue opt-in |
-| `confirmDelivered(id, messageId)`         | inbox/message polls, `session.wait`, events | Enqueue ack alone is not delivery                                |
-| `removeSession(id)`                       | `session.remove`                            | Best-effort rollback/cleanup                                     |
+| Wrapper operation                         | Client call                                 | Notes                                                                         |
+| ----------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
+| `attach()`                                | `Service.discover()` + `server.info()`      | Version mismatch → `SERVER_ERROR` naming expected/observed                    |
+| `listSessions({directory, search})`       | `session.list` (paginated)                  | Caller filters by room title/metadata                                         |
+| `lookupIdentity(name)`                    | in-memory registry (seeded at attach)       | Miss → create-and-register path; ambiguity at derivation → `UNKNOWN_IDENTITY` |
+| `createSession({...})`                    | `session.create`                            | Agent/model/metadata/location set at create                                   |
+| `deliver(id, {text, metadata, delivery})` | `session.prompt`                            | Idempotency id per logical envelope; steer default, queue opt-in              |
+| `confirmDelivered(id, messageId)`         | inbox/message polls, `session.wait`, events | Enqueue ack alone is not delivery                                             |
+| `removeSession(id)`                       | `session.remove`                            | Best-effort rollback/cleanup                                                  |
 
 **Model handling:** `--model <provider/model>` and `--variant` map to create-time `model {id, providerID, variant}`; the addressed identity's agent mode maps to create-time `agent`. Validate against the server's model listing when available; an execution failure recorded as an `idle` message with `provider.no-route` maps to `INVALID_MODEL`.
 
@@ -98,4 +99,4 @@ The wrapper (`src/private/opencode/`) owns all server interaction; commands neve
 | Prompt rejected, or execution failed before the message was delivered             | `DELIVERY_FAILED`      |
 | Invalid CLI parameters                                                            | `INVALID_PARAMS`       |
 
-**Config inputs:** `--service-file`, `--server`, `OPENCODE_SERVER_URL`, auth environment, `--expected-version`, `--room` (default `main`), `--model`, `--variant`, `--queue`. Resolution order: CLI flag > environment > config file > built-in default.
+**Config inputs:** `--service-file`, `--server`, `OPENCODE_SERVER_URL`, auth environment, `--expected-version`, `--endpoint` (process loopback), `--model`, `--variant`, `--queue`. Resolution order: CLI flag > environment > config file > built-in default.
