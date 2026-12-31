@@ -19,7 +19,7 @@ describe('formatHumanLine', () => {
 		expect(formatHumanLine({ ok: true, identities: [] })).toBe('identities: none');
 	});
 
-	it('WHEN the result lists identities it joins their names', () => {
+	it('WHEN the result lists identities it renders a table', () => {
 		const line = formatHumanLine({
 			ok: true,
 			identities: [
@@ -36,7 +36,13 @@ describe('formatHumanLine', () => {
 			],
 		});
 
-		expect(line).toBe('identities: alpha, beta');
+		expect(line).toBe(
+			[
+				'identity | agent | model | session | last activity',
+				'alpha    | -     | -     | ses_1   | -',
+				'beta     | -     | -     | ses_2   | -',
+			].join('\n'),
+		);
 	});
 
 	it('WHEN the result is an identity it formats name and session id', () => {

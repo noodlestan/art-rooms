@@ -27,7 +27,7 @@ art-rooms-poc list identities [--server <url>] [--json]
 
 ## Output Contract
 
-Success returns `{ "ok": true, "identity": { … } }` (`send envelope`) or `{ "ok": true, "identities": [ … ] }` (`list identities`); failure returns `{ "ok": false, "error": { "code": …, "message": … } }` (see [errors.md](errors.md)). With `--json`, exactly one such JSON object is printed on stdout. Without `--json`, a short human line goes to stdout.
+Success returns `{ "ok": true, "identity": { … } }` (`send envelope`) or `{ "ok": true, "identities": [ … ] }` (`list identities`); failure returns `{ "ok": false, "error": { "code": …, "message": … } }` (see [errors.md](errors.md)). With `--json`, exactly one such JSON object is printed on stdout. Without `--json`, a short human line goes to stdout (`send envelope`), and `list identities` renders an aligned table with columns `identity | agent | model | session | last activity` (`-` for missing values; `lastActivity` as an ISO string).
 
 One identity shape everywhere (`Identity`):
 

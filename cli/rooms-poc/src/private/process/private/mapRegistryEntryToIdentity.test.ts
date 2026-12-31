@@ -35,5 +35,24 @@ describe('mapRegistryEntryToIdentity', () => {
 		});
 		expect('agent' in identity).toBe(false);
 		expect('model' in identity).toBe(false);
+		expect('lastActivity' in identity).toBe(false);
+	});
+
+	it('WHEN lastActivity is provided it includes it', () => {
+		const identity = mapRegistryEntryToIdentity(
+			{
+				identity: 'alpha',
+				room: 'main',
+				sessionId: 'ses_1',
+			},
+			1_700_000_000_000,
+		);
+
+		expect(identity).toEqual({
+			identity: 'alpha',
+			room: 'main',
+			sessionId: 'ses_1',
+			lastActivity: 1_700_000_000_000,
+		});
 	});
 });

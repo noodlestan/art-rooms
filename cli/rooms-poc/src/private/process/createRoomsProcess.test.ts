@@ -61,6 +61,7 @@ describe('createRoomsProcess', () => {
 					title: 'envelope:main:alpha',
 					agent: 'build',
 					model: { id: 'model', providerID: 'provider' },
+					time: { created: 100, updated: 1_700_000_000_000 },
 				}),
 				makeSessionFixture({ id: 'ses_2', title: 'envelope:main:twin' }),
 				makeSessionFixture({ id: 'ses_3', title: 'envelope:main:twin' }),
@@ -111,6 +112,7 @@ describe('createRoomsProcess', () => {
 					sessionId: 'ses_1',
 					agent: 'build',
 					model: 'provider/model',
+					lastActivity: 1_700_000_000_000,
 				},
 			],
 		});
@@ -127,7 +129,7 @@ describe('createRoomsProcess', () => {
 
 		const secondStart = await process.start();
 		expect(secondStart).toBe(address);
-		expect(mocks.sessionList).toHaveBeenCalledTimes(1);
+		expect(mocks.sessionList).toHaveBeenCalledTimes(2);
 
 		await process.stop();
 
@@ -136,6 +138,82 @@ describe('createRoomsProcess', () => {
 		await expect(fetch(`${address}/health`)).rejects.toThrow();
 
 		await expect(process.stop()).resolves.toBeUndefined();
+	});
+
+	it('WHEN a registered session is missing from fresh sessions it omits lastActivity', async () => {
+		const { mocks, process } = setup();
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList
+			.mockResolvedValueOnce({
+				data: [
+					makeSessionFixture({
+						id: 'ses_1',
+						title: 'envelope:main:alpha',
+						time: { created: 100, updated: 200 },
+					}),
+					makeSessionFixture({
+						id: 'ses_2',
+						title: 'envelope:main:beta',
+						time: { created: 100, updated: 300 },
+					}),
+				],
+				cursor: {},
+			})
+			.mockResolvedValueOnce({
+				data: [
+					makeSessionFixture({
+						id: 'ses_2',
+						title: 'envelope:main:beta',
+						time: { created: 100, updated: 400 },
+					}),
+				],
+				cursor: {},
+			});
+		mocks.eventSubscribe.mockImplementation(makeAbortableEvents());
+
+		const address = await process.start();
+		const identities = await requestRoomsProcess(address, '/identities');
+
+		expect(identities).toEqual({
+			ok: true,
+			identities: [
+				{
+					identity: 'alpha',
+					room: 'main',
+					sessionId: 'ses_1',
+				},
+				{
+					identity: 'beta',
+					room: 'main',
+					sessionId: 'ses_2',
+					lastActivity: 400,
+				},
+			],
+		});
+
+		await process.stop();
+	});
+
+	it('WHEN listing sessions fails it returns a SERVER_ERROR result', async () => {
+		const { mocks, process } = setup();
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList
+			.mockResolvedValueOnce({ data: [], cursor: {} })
+			.mockRejectedValueOnce(new Error('service down'));
+		mocks.eventSubscribe.mockImplementation(makeAbortableEvents());
+
+		const address = await process.start();
+		const identities = await requestRoomsProcess(address, '/identities');
+
+		expect(identities).toMatchObject({
+			ok: false,
+			error: {
+				code: 'SERVER_ERROR',
+				message: 'Failed to read identities: service down',
+			},
+		});
+
+		await process.stop();
 	});
 
 	it('WHEN stopped before start it resolves', async () => {

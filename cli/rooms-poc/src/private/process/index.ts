@@ -7,6 +7,7 @@ export {
 } from './constants.js';
 export { createIdentityRegistry } from './createIdentityRegistry.js';
 export { createRoomsProcess } from './createRoomsProcess.js';
+export { ensureRoomsProcess } from './ensureRoomsProcess.js';
 export { requestRoomsProcess } from './requestRoomsProcess.js';
 export type {
 	AmbiguousIdentity,

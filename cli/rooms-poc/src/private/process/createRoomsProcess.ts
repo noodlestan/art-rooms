@@ -9,6 +9,7 @@ import { createOpencodeClient } from '../opencode/createOpencodeClient.js';
 import type { OpencodeClient } from '../opencode/types.js';
 
 import {
+	HTTP_STATUS_INTERNAL_SERVER_ERROR,
 	HTTP_STATUS_NOT_FOUND,
 	HTTP_STATUS_OK,
 	PROCESS_HEALTH_PATH,
@@ -86,11 +87,12 @@ function writeJsonResponse(response: ServerResponse, statusCode: number, body: u
 	response.end(JSON.stringify(body));
 }
 
-function handleRequest(
+async function handleRequest(
 	request: IncomingMessage,
 	response: ServerResponse,
 	registry: IdentityRegistry,
-): void {
+	client: OpencodeClient,
+): Promise<void> {
 	const url = new URL(request.url ?? '/', 'http://127.0.0.1');
 
 	if (request.method === 'GET' && url.pathname === PROCESS_HEALTH_PATH) {
@@ -99,7 +101,13 @@ function handleRequest(
 	}
 
 	if (request.method === 'GET' && url.pathname === PROCESS_IDENTITIES_PATH) {
-		const identities = registry.list().map(mapRegistryEntryToIdentity);
+		const sessions = await client.listSessions();
+		const activityBySessionId = new Map(
+			sessions.map(session => [session.id, session.time.updated]),
+		);
+		const identities = registry
+			.list()
+			.map(entry => mapRegistryEntryToIdentity(entry, activityBySessionId.get(entry.sessionId)));
 		writeJsonResponse(response, HTTP_STATUS_OK, {
 			ok: true,
 			identities,
@@ -180,7 +188,19 @@ export function createRoomsProcess(
 
 		const listen = readListenParameters(config.endpoint);
 		const httpServer = createServer((request, response) => {
-			handleRequest(request, response, registry);
+			handleRequest(request, response, registry, client).catch(error => {
+				if (response.headersSent) {
+					return;
+				}
+				const detail = error instanceof Error ? error.message : String(error);
+				writeJsonResponse(response, HTTP_STATUS_INTERNAL_SERVER_ERROR, {
+					ok: false,
+					error: {
+						code: 'SERVER_ERROR',
+						message: `Failed to read identities: ${detail}`,
+					},
+				});
+			});
 		});
 
 		await new Promise<void>((resolve, reject) => {

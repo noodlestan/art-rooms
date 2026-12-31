@@ -3,3 +3,7 @@ export const PROCESS_HEALTH_PATH = '/health';
 export const PROCESS_IDENTITIES_PATH = '/identities';
 export const HTTP_STATUS_OK = 200;
 export const HTTP_STATUS_NOT_FOUND = 404;
+export const HTTP_STATUS_INTERNAL_SERVER_ERROR = 500;
+export const PROCESS_HEALTH_TIMEOUT_MS = 1_000;
+export const PROCESS_READY_TIMEOUT_MS = 10_000;
+export const PROCESS_READY_POLL_MS = 100;
