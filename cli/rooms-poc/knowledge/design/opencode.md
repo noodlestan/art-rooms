@@ -25,7 +25,7 @@
 | Deliver message | `session.prompt({sessionID, id, text, metadata, delivery, resume})`    | Sending an envelope for processing                       |
 | Inbox           | `session.inbox.list({sessionID})`                                      | Confirming enqueue → delivery transition                 |
 | Messages        | `message.list({sessionID, limit, order})`                              | Confirming processing and replies                        |
-| Wait            | `session.wait({sessionID})` (experimental)                             | Awaiting execution stop                                  |
+| Wait            | `experimental.session.wait({sessionID})`                               | Awaiting execution stop                                  |
 | Events          | `event.subscribe({types, signal})`                                     | Observing execution lifecycle live                       |
 
 ## Identity Mapping
@@ -45,7 +45,7 @@
 2. Subscribe to events before sending (bounded buffer, fast consumer).
 3. Look up the receiver in the in-memory registry; if absent, create the session (title convention, agent mode, model params, metadata) in the target directory and register the identity; verify registered sessions with `session.get` on use.
 4. Deliver with `session.prompt`: caller-generated idempotency `id`, envelope content as `text`, correlation `metadata`, `delivery: "steer"` by default (`--queue` for no-overtaking), `resume` unset so execution starts.
-5. Confirm processing via the inbox→message transition (same message id), execution events, and/or `session.wait` — never trust the enqueue acknowledgement alone.
+5. Confirm processing via the inbox→message transition (same message id), execution events, and/or `experimental.session.wait` — never trust the enqueue acknowledgement alone.
 6. Return the identity object (including `room`).
 
 `list identities`:
@@ -59,7 +59,7 @@ Against the running background service (`opencode v2.2.5`, discovered at its reg
 
 - `Service.discover()` returned the live service; `server.info()` reported version `2.2.5` with matching pid/url.
 - `session.create` persisted title, metadata and location; the probe was found by title search and directory filter, and verified by `session.get`.
-- `session.prompt` acknowledged in ~0.7s (`delivery: "steer"`); execution followed (inbox delivered → execution started/succeeded), the assistant reply and `idle` marker appeared in `message.list`, and `session.wait` returned at completion.
+- `session.prompt` acknowledged in ~0.7s (`delivery: "steer"`); execution followed (inbox delivered → execution started/succeeded), the assistant reply and `idle` marker appeared in `message.list`, and `experimental.session.wait` returned at completion.
 - Re-sending with the same message id returned the original acknowledgement without duplicating the message.
 - Busy-session semantics probed: `steer` injects at the next step boundary within the turn; `queue` waits until the prior turn completes; `resume: false` leaves the item inbox-only until a later trigger.
 - Cleanup verified: `session.remove` deletes the probe (`session.get` then reports not found).
@@ -78,19 +78,19 @@ The wrapper (`src/private/opencode/`) owns all server interaction; commands neve
 
 **Operations:**
 
-| Wrapper operation                         | Client call                                 | Notes                                                                         |
-| ----------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
-| `attach()`                                | `Service.discover()` + `server.info()`      | Version mismatch → `SERVER_ERROR` naming expected/observed                    |
-| `listSessions({directory, search})`       | `session.list` (paginated)                  | Caller filters by room title/metadata                                         |
-| `lookupIdentity(name)`                    | in-memory registry (seeded at attach)       | Miss → create-and-register path; ambiguity at derivation → `UNKNOWN_IDENTITY` |
-| `createSession({...})`                    | `session.create`                            | Agent/model/metadata/location set at create                                   |
-| `deliver(id, {text, metadata, delivery})` | `session.prompt`                            | Idempotency id per logical envelope; steer default, queue opt-in              |
-| `confirmDelivered(id, messageId)`         | inbox/message polls, `session.wait`, events | Enqueue ack alone is not delivery                                             |
-| `removeSession(id)`                       | `session.remove`                            | Best-effort rollback/cleanup                                                  |
+| Wrapper operation                         | Client call                                              | Notes                                                                         |
+| ----------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `attach()`                                | `Service.discover()` + `server.info()`                   | Version mismatch → `SERVER_ERROR` naming expected/observed                    |
+| `listSessions({directory, search})`       | `session.list` (paginated)                               | Caller filters by room title/metadata                                         |
+| `lookupIdentity(name)`                    | in-memory registry (seeded at attach)                    | Miss → create-and-register path; ambiguity at derivation → `UNKNOWN_IDENTITY` |
+| `createSession({...})`                    | `session.create`                                         | Agent/model/metadata/location set at create                                   |
+| `deliver(id, {text, metadata, delivery})` | `session.prompt`                                         | Idempotency id per logical envelope; steer default, queue opt-in              |
+| `confirmDelivered(id, messageId)`         | inbox/message polls, `experimental.session.wait`, events | Enqueue ack alone is not delivery                                             |
+| `removeSession(id)`                       | `session.remove`                                         | Best-effort rollback/cleanup                                                  |
 
 **Model handling:** `--model <provider/model>` and `--variant` map to create-time `model {id, providerID, variant}`; the addressed identity's agent mode maps to create-time `agent`. Params apply at creation only: for an already-registered receiver they are ignored, and the returned identity reports the session's actual agent/model. There is no `--effort` (the server has no effort field). Validate against the server's model listing when available; an execution failure recorded as an `idle` message with `provider.no-route` maps to `INVALID_MODEL` (verified — see Verification).
 
-**Confirmation timeout:** processing confirmation (inbox→message transition and/or assistant reply) is bounded by `--timeout` (default 30s). Timeout maps to `DELIVERY_FAILED`; the message may still process later, and its idempotency id makes a safe re-check possible. `session.wait` alone never confirms delivery.
+**Confirmation timeout:** processing confirmation (inbox→message transition and/or assistant reply) is bounded by `--timeout` (default 30s). Timeout maps to `DELIVERY_FAILED`; the message may still process later, and its idempotency id makes a safe re-check possible. `experimental.session.wait` alone never confirms delivery.
 
 **Error mapping** (onto `design/errors.md`):
 

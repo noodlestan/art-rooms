@@ -23,7 +23,16 @@ type ListenParameters = {
 	port: number;
 };
 
-function readListenParameters(endpoint: string): ListenParameters {
+function isLoopbackHostname(hostname: string): boolean {
+	if (hostname === 'localhost' || hostname === '::1') {
+		return true;
+	}
+
+	const match = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
+	return match !== null && match.slice(1).every(octet => Number(octet) <= 255);
+}
+
+export function readListenParameters(endpoint: string): ListenParameters {
 	let url: URL;
 
 	try {
@@ -42,7 +51,18 @@ function readListenParameters(endpoint: string): ListenParameters {
 	}
 
 	const port = url.port.length > 0 ? Number(url.port) : 80;
-	const hostname = url.hostname.length > 0 ? url.hostname : '127.0.0.1';
+	const rawHostname = url.hostname.length > 0 ? url.hostname : '127.0.0.1';
+	const hostname =
+		rawHostname.startsWith('[') && rawHostname.endsWith(']')
+			? rawHostname.slice(1, -1)
+			: rawHostname;
+
+	if (!isLoopbackHostname(hostname)) {
+		throw new RoomsError(
+			'INVALID_PARAMS',
+			`Invalid process endpoint '${endpoint}': expected a loopback host.`,
+		);
+	}
 
 	return {
 		hostname,

@@ -7,7 +7,7 @@ import { createOpencodeSdkDependenciesMock } from '../../test/helpers/opencode/c
 import { makeSessionFixture } from '../../test/helpers/session/makeSessionFixture.js';
 import { RoomsError } from '../opencode/RoomsError.js';
 
-import { createRoomsProcess } from './createRoomsProcess.js';
+import { createRoomsProcess, readListenParameters } from './createRoomsProcess.js';
 import { requestRoomsProcess } from './requestRoomsProcess.js';
 
 function makeServerInfo() {
@@ -171,6 +171,20 @@ describe('createRoomsProcess', () => {
 		});
 	});
 
+	it('WHEN the endpoint host is not loopback it throws INVALID_PARAMS', async () => {
+		const { mocks, process } = setup('http://0.0.0.0:4096');
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [], cursor: {} });
+
+		const promise = process.start();
+
+		await expect(promise).rejects.toBeInstanceOf(RoomsError);
+		await expect(promise).rejects.toMatchObject({
+			code: 'INVALID_PARAMS',
+			message: "Invalid process endpoint 'http://0.0.0.0:4096': expected a loopback host.",
+		});
+	});
+
 	it('WHEN the event subscription fails it logs a warning', async () => {
 		const { mocks, logger, process } = setup();
 		mocks.serverInfo.mockResolvedValue(makeServerInfo());
@@ -194,5 +208,47 @@ describe('createRoomsProcess', () => {
 		});
 
 		await process.stop();
+	});
+});
+
+describe('readListenParameters', () => {
+	it('WHEN the host is loopback it returns the parsed host and port', () => {
+		const cases = [
+			['http://127.0.0.1:4096', { hostname: '127.0.0.1', port: 4096 }],
+			['http://127.42.0.7:0', { hostname: '127.42.0.7', port: 0 }],
+			['http://[::1]:4096', { hostname: '::1', port: 4096 }],
+			['http://localhost:4096', { hostname: 'localhost', port: 4096 }],
+			['http://127.0.0.1', { hostname: '127.0.0.1', port: 80 }],
+		] as const;
+
+		for (const [endpoint, expected] of cases) {
+			expect(readListenParameters(endpoint)).toEqual(expected);
+		}
+	});
+
+	it('WHEN the host is not loopback it throws INVALID_PARAMS', () => {
+		const endpoints = [
+			'http://0.0.0.0:4096',
+			'http://192.168.1.10:4096',
+			'http://10.0.0.1:4096',
+			'http://example.com:4096',
+			'http://127.0.0.1.example.com:4096',
+			'http://[::]:4096',
+			'http://[::ffff:127.0.0.1]:4096',
+		];
+
+		for (const endpoint of endpoints) {
+			let thrown: unknown;
+			try {
+				readListenParameters(endpoint);
+			} catch (error) {
+				thrown = error;
+			}
+			expect(thrown).toBeInstanceOf(RoomsError);
+			expect(thrown).toMatchObject({
+				code: 'INVALID_PARAMS',
+				message: `Invalid process endpoint '${endpoint}': expected a loopback host.`,
+			});
+		}
 	});
 });
