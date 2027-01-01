@@ -70,6 +70,10 @@ export function createIdentityRegistry(): IdentityRegistry {
 			};
 		},
 
+		register(entry: IdentityRegistryEntry): void {
+			entries.set(entry.identity, entry);
+		},
+
 		list(): IdentityRegistryEntry[] {
 			return [...entries.values()];
 		},

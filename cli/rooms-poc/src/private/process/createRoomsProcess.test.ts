@@ -289,6 +289,230 @@ describe('createRoomsProcess', () => {
 	});
 });
 
+describe('createRoomsProcess POST /envelopes', () => {
+	function makeUserMessage(id: string, created: number) {
+		return {
+			id,
+			type: 'user',
+			text: 'hello',
+			time: { created },
+		};
+	}
+
+	function makeAssistantMessage(id: string, created: number) {
+		return {
+			id,
+			type: 'assistant',
+			agent: 'build',
+			model: { id: 'model', providerID: 'provider' },
+			content: [],
+			time: { created },
+		};
+	}
+
+	function makeIdleFailedMessage(id: string, created: number) {
+		return {
+			id,
+			type: 'idle',
+			outcome: 'failed',
+			error: { type: 'provider.error', message: 'boom' },
+			time: { created },
+		};
+	}
+
+	function makeEnvelopeBody(overrides: Record<string, unknown> = {}) {
+		return {
+			from: 'beta',
+			to: 'alpha',
+			reportTo: 'beta',
+			text: '<envelope from="beta" to="alpha" report-to="beta">\n\nhello\n\n</envelope>',
+			...overrides,
+		};
+	}
+
+	async function postEnvelope(address: string, body: string): Promise<Response> {
+		return fetch(`${address}/envelopes`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body,
+		});
+	}
+
+	it('WHEN posting an envelope to a seeded identity it delivers and confirms without creating a session', async () => {
+		const { mocks, process } = setup();
+		const session = makeSessionFixture({
+			id: 'ses_1',
+			title: 'envelope:main:alpha',
+			agent: 'build',
+			model: { id: 'model', providerID: 'provider' },
+		});
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [session], cursor: {} });
+		mocks.eventSubscribe.mockImplementation(makeAbortableEvents());
+		mocks.sessionGet.mockResolvedValue(session);
+		mocks.sessionInboxList.mockResolvedValue([]);
+		mocks.messageList.mockResolvedValue({
+			data: [makeUserMessage('msg_1', 100), makeAssistantMessage('msg_2', 200)],
+			cursor: {},
+		});
+		mocks.sessionPrompt.mockResolvedValue({ id: 'msg_1', type: 'user' });
+
+		const address = await process.start();
+		const response = await postEnvelope(address, JSON.stringify(makeEnvelopeBody()));
+		const payload = await response.json();
+
+		expect(response.status).toBe(200);
+		expect(payload).toEqual({
+			ok: true,
+			identity: {
+				identity: 'alpha',
+				room: 'main',
+				agent: 'build',
+				model: 'provider/model',
+				sessionId: 'ses_1',
+				created: false,
+			},
+		});
+		expect(mocks.sessionGet).toHaveBeenCalledWith({ sessionID: 'ses_1' });
+		expect(mocks.sessionPrompt).toHaveBeenCalledTimes(1);
+		expect(mocks.sessionPrompt.mock.calls[0]?.[0]).toMatchObject({
+			sessionID: 'ses_1',
+			delivery: 'steer',
+		});
+		expect(mocks.sessionInboxList).toHaveBeenCalled();
+		expect(mocks.messageList).toHaveBeenCalled();
+		expect(mocks.sessionCreate).not.toHaveBeenCalled();
+
+		await process.stop();
+	});
+
+	it('WHEN posting an envelope to an unknown identity it creates and registers the session', async () => {
+		const { mocks, process } = setup();
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [], cursor: {} });
+		mocks.eventSubscribe.mockImplementation(makeAbortableEvents());
+		const createdSession = makeSessionFixture({
+			id: 'ses_2',
+			title: 'envelope:main:alpha',
+			agent: 'plan',
+			model: { id: 'created', providerID: 'provider' },
+		});
+		mocks.sessionCreate.mockResolvedValue(createdSession);
+		mocks.sessionInboxList.mockResolvedValue([]);
+		mocks.messageList.mockResolvedValue({
+			data: [makeUserMessage('msg_1', 100), makeAssistantMessage('msg_2', 200)],
+			cursor: {},
+		});
+		mocks.sessionPrompt.mockResolvedValue({ id: 'msg_1', type: 'user' });
+
+		const address = await process.start();
+		const response = await postEnvelope(address, JSON.stringify(makeEnvelopeBody()));
+		const payload = await response.json();
+
+		expect(response.status).toBe(200);
+		expect(payload).toMatchObject({
+			ok: true,
+			identity: {
+				identity: 'alpha',
+				room: 'main',
+				sessionId: 'ses_2',
+				created: true,
+			},
+		});
+		expect(process.registry.get('alpha')?.sessionId).toBe('ses_2');
+
+		await process.stop();
+	});
+
+	it('WHEN posting malformed JSON it responds 400 INVALID_PARAMS', async () => {
+		const { mocks, process } = setup();
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [], cursor: {} });
+		mocks.eventSubscribe.mockImplementation(makeAbortableEvents());
+
+		const address = await process.start();
+		const response = await postEnvelope(address, '{not-json');
+		const payload = await response.json();
+
+		expect(response.status).toBe(400);
+		expect(payload).toEqual({
+			ok: false,
+			error: {
+				code: 'INVALID_PARAMS',
+				message: 'Request body must be valid JSON.',
+			},
+		});
+		expect(mocks.sessionCreate).not.toHaveBeenCalled();
+
+		await process.stop();
+	});
+
+	it('WHEN posting an invalid identity name it responds 400 INVALID_PARAMS without creating a session', async () => {
+		const { mocks, process } = setup();
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [], cursor: {} });
+		mocks.eventSubscribe.mockImplementation(makeAbortableEvents());
+
+		const address = await process.start();
+		const response = await postEnvelope(
+			address,
+			JSON.stringify(makeEnvelopeBody({ to: 'bad name' })),
+		);
+		const payload = await response.json();
+
+		expect(response.status).toBe(400);
+		expect(payload).toEqual({
+			ok: false,
+			error: {
+				code: 'INVALID_PARAMS',
+				message:
+					"Invalid identity 'bad name' for --to: expected to match ^[A-Za-z0-9][A-Za-z0-9_-]*$.",
+			},
+		});
+		expect(mocks.sessionCreate).not.toHaveBeenCalled();
+
+		await process.stop();
+	});
+
+	it('WHEN confirmation fails after creation it responds 500 preserving the code, removes the session and the registry entry', async () => {
+		const { mocks, process } = setup();
+		mocks.serverInfo.mockResolvedValue(makeServerInfo());
+		mocks.sessionList.mockResolvedValue({ data: [], cursor: {} });
+		mocks.eventSubscribe.mockImplementation(makeAbortableEvents());
+		const createdSession = makeSessionFixture({
+			id: 'ses_2',
+			title: 'envelope:main:alpha',
+			agent: 'plan',
+			model: { id: 'created', providerID: 'provider' },
+		});
+		mocks.sessionCreate.mockResolvedValue(createdSession);
+		mocks.sessionInboxList.mockResolvedValue([]);
+		mocks.messageList.mockResolvedValue({
+			data: [makeUserMessage('msg_1', 100), makeIdleFailedMessage('msg_2', 200)],
+			cursor: {},
+		});
+		mocks.sessionPrompt.mockResolvedValue({ id: 'msg_1', type: 'user' });
+		mocks.sessionRemove.mockResolvedValue(undefined);
+
+		const address = await process.start();
+		const response = await postEnvelope(address, JSON.stringify(makeEnvelopeBody()));
+		const payload = await response.json();
+
+		expect(response.status).toBe(500);
+		expect(payload).toMatchObject({
+			ok: false,
+			error: {
+				code: 'DELIVERY_FAILED',
+				message: "Execution failed in session 'ses_2': boom.",
+			},
+		});
+		expect(mocks.sessionRemove).toHaveBeenCalledWith({ sessionID: 'ses_2' });
+		expect(process.registry.get('alpha')).toBeUndefined();
+
+		await process.stop();
+	});
+});
+
 describe('readListenParameters', () => {
 	it('WHEN the host is loopback it returns the parsed host and port', () => {
 		const cases = [

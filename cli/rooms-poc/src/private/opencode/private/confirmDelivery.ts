@@ -62,8 +62,22 @@ async function inspectDelivery(
 	const messages = messageResponse.data;
 	const inboxMessageIds = inbox.map(item => item.id);
 	const userMessage = messages.find(message => message.id === messageId && message.type === 'user');
-	const delivered = userMessage !== undefined && !inboxMessageIds.includes(messageId);
-	const since = userMessage?.time.created ?? 0;
+
+	if (userMessage === undefined) {
+		return {
+			status: 'waiting',
+		};
+	}
+
+	const delivered = !inboxMessageIds.includes(messageId);
+
+	if (!delivered) {
+		return {
+			status: 'waiting',
+		};
+	}
+
+	const since = userMessage.time.created;
 	const idle = findLatestIdleMessage(messages, since);
 
 	if (idle !== undefined && idle.outcome !== 'succeeded') {

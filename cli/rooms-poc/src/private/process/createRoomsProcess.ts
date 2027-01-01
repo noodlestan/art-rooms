@@ -9,15 +9,24 @@ import { createOpencodeClient } from '../opencode/createOpencodeClient.js';
 import type { OpencodeClient } from '../opencode/types.js';
 
 import {
+	HTTP_STATUS_BAD_REQUEST,
 	HTTP_STATUS_INTERNAL_SERVER_ERROR,
 	HTTP_STATUS_NOT_FOUND,
 	HTTP_STATUS_OK,
+	PROCESS_ENVELOPES_PATH,
 	PROCESS_HEALTH_PATH,
 	PROCESS_IDENTITIES_PATH,
 } from './constants.js';
 import { createIdentityRegistry } from './createIdentityRegistry.js';
 import { mapRegistryEntryToIdentity } from './private/mapRegistryEntryToIdentity.js';
-import type { IdentityRegistry, RoomsProcess, RoomsProcessOptions } from './types.js';
+import { readJsonBody } from './private/readJsonBody.js';
+import { sendEnvelope } from './sendEnvelope.js';
+import type {
+	IdentityRegistry,
+	RoomsProcess,
+	RoomsProcessOptions,
+	SendEnvelopeRequest,
+} from './types.js';
 
 type ListenParameters = {
 	hostname: string;
@@ -87,11 +96,68 @@ function writeJsonResponse(response: ServerResponse, statusCode: number, body: u
 	response.end(JSON.stringify(body));
 }
 
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+async function handleSendEnvelope(
+	request: IncomingMessage,
+	response: ServerResponse,
+	registry: IdentityRegistry,
+	client: OpencodeClient,
+	config: RoomsConfig,
+	options: RoomsProcessOptions,
+): Promise<void> {
+	try {
+		const body = await readJsonBody(request);
+
+		if (!isJsonObject(body)) {
+			throw new RoomsError('INVALID_PARAMS', 'Request body must be a JSON object.');
+		}
+
+		const sendOptions = {
+			projectDirectory: config.projectDirectory,
+			timeoutSeconds: config.confirmationTimeoutSeconds,
+			logger: options.logger,
+		};
+		const identity = await sendEnvelope(client, registry, body as SendEnvelopeRequest, sendOptions);
+		writeJsonResponse(response, HTTP_STATUS_OK, {
+			ok: true,
+			identity,
+		});
+	} catch (error) {
+		const isInvalidParams = error instanceof RoomsError && error.code === 'INVALID_PARAMS';
+		const status = isInvalidParams ? HTTP_STATUS_BAD_REQUEST : HTTP_STATUS_INTERNAL_SERVER_ERROR;
+
+		if (error instanceof RoomsError) {
+			writeJsonResponse(response, status, {
+				ok: false,
+				error: {
+					code: error.code,
+					message: error.message,
+				},
+			});
+			return;
+		}
+
+		const detail = error instanceof Error ? error.message : String(error);
+		writeJsonResponse(response, status, {
+			ok: false,
+			error: {
+				code: 'SERVER_ERROR',
+				message: `Failed to send envelope: ${detail}`,
+			},
+		});
+	}
+}
+
 async function handleRequest(
 	request: IncomingMessage,
 	response: ServerResponse,
 	registry: IdentityRegistry,
 	client: OpencodeClient,
+	config: RoomsConfig,
+	options: RoomsProcessOptions,
 ): Promise<void> {
 	const url = new URL(request.url ?? '/', 'http://127.0.0.1');
 
@@ -112,6 +178,11 @@ async function handleRequest(
 			ok: true,
 			identities,
 		});
+		return;
+	}
+
+	if (request.method === 'POST' && url.pathname === PROCESS_ENVELOPES_PATH) {
+		await handleSendEnvelope(request, response, registry, client, config, options);
 		return;
 	}
 
@@ -188,7 +259,7 @@ export function createRoomsProcess(
 
 		const listen = readListenParameters(config.endpoint);
 		const httpServer = createServer((request, response) => {
-			handleRequest(request, response, registry, client).catch(error => {
+			handleRequest(request, response, registry, client, config, options).catch(error => {
 				if (response.headersSent) {
 					return;
 				}

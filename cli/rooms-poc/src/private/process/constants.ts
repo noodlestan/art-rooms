@@ -1,7 +1,9 @@
 export const IDENTITY_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export const PROCESS_HEALTH_PATH = '/health';
 export const PROCESS_IDENTITIES_PATH = '/identities';
+export const PROCESS_ENVELOPES_PATH = '/envelopes';
 export const HTTP_STATUS_OK = 200;
+export const HTTP_STATUS_BAD_REQUEST = 400;
 export const HTTP_STATUS_NOT_FOUND = 404;
 export const HTTP_STATUS_INTERNAL_SERVER_ERROR = 500;
 export const PROCESS_HEALTH_TIMEOUT_MS = 1_000;

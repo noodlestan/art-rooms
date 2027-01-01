@@ -44,7 +44,7 @@
 1. Ensure the process is running; attach was completed at process start.
 2. Subscribe to events before sending (bounded buffer, fast consumer).
 3. Look up the receiver in the in-memory registry; if absent, create the session (title convention, agent mode, model params, metadata) in the target directory and register the identity; verify registered sessions with `session.get` on use.
-4. Deliver with `session.prompt`: caller-generated idempotency `id`, envelope content as `text`, correlation `metadata`, `delivery: "steer"` by default (`--queue` for no-overtaking), `resume` unset so execution starts.
+4. Deliver with `session.prompt`: caller-generated idempotency `id` (`msg_<uuid>` — the server validates that message ids start with `msg_`), envelope content as `text`, correlation `metadata`, `delivery: "steer"` by default (`--queue` for no-overtaking), `resume` unset so execution starts.
 5. Confirm processing via the inbox→message transition (same message id), execution events, and/or `experimental.session.wait` — never trust the enqueue acknowledgement alone.
 6. Return the identity object (including `room`).
 

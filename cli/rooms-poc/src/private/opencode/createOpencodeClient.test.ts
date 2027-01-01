@@ -505,5 +505,21 @@ describe('createOpencodeClient', () => {
 				code: 'DELIVERY_FAILED',
 			});
 		});
+
+		it('WHEN timeoutMs is provided it overrides the configured confirmation timeout', async () => {
+			const { mocks, client } = setup({ confirmationTimeoutSeconds: 30 });
+			mocks.serverInfo.mockResolvedValue(makeServerInfo());
+			mocks.sessionInboxList.mockResolvedValue([{ id: 'msg_1' }]);
+			mocks.messageList.mockResolvedValue({ data: [], cursor: {} });
+			await client.attach();
+
+			const promise = client.confirmDelivered('ses_1', 'msg_1', { timeoutMs: 10 });
+
+			await expect(promise).rejects.toBeInstanceOf(RoomsError);
+			await expect(promise).rejects.toMatchObject({
+				code: 'DELIVERY_FAILED',
+			});
+			await expect(promise).rejects.toThrow('Timed out after 10ms');
+		});
 	});
 });

@@ -19,6 +19,7 @@ import { mapOpencodeError } from './mapOpencodeError.js';
 import { confirmDelivery } from './private/confirmDelivery.js';
 import { resolveEndpoint } from './private/resolveEndpoint.js';
 import type {
+	ConfirmDeliveryOptions,
 	CreateRoomSessionInput,
 	DeliverInput,
 	ListMessagesInput,
@@ -192,9 +193,13 @@ export function createOpencodeClient(
 			return api.event.subscribe(requestOptions);
 		},
 
-		async confirmDelivered(sessionID: string, messageId: string): Promise<void> {
+		async confirmDelivered(
+			sessionID: string,
+			messageId: string,
+			options?: ConfirmDeliveryOptions,
+		): Promise<void> {
 			try {
-				const timeoutMs = config.confirmationTimeoutSeconds * 1000;
+				const timeoutMs = options?.timeoutMs ?? config.confirmationTimeoutSeconds * 1000;
 				await confirmDelivery(requireApi(), sessionID, messageId, timeoutMs);
 			} catch (error) {
 				throw mapOpencodeError(error, 'DELIVERY_FAILED');

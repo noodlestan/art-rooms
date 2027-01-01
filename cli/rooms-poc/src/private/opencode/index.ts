@@ -2,6 +2,7 @@ export { createOpencodeClient } from './createOpencodeClient.js';
 export { mapOpencodeError } from './mapOpencodeError.js';
 export { RoomsError } from './RoomsError.js';
 export type {
+	ConfirmDeliveryOptions,
 	CreateRoomSessionInput,
 	DeliverInput,
 	ListMessagesInput,

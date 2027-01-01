@@ -72,6 +72,10 @@ export type WaitForSessionOptions = {
 	signal?: AbortSignal;
 };
 
+export type ConfirmDeliveryOptions = {
+	timeoutMs?: number;
+};
+
 export type OpencodeClient = {
 	attach(): Promise<ServerInfo>;
 	listSessions(input?: ListSessionsInput): Promise<SessionInfo[]>;
@@ -84,7 +88,11 @@ export type OpencodeClient = {
 	deliver(sessionID: string, input: DeliverInput): Promise<SessionInboxUser>;
 	waitForSession(sessionID: string, options?: WaitForSessionOptions): Promise<void>;
 	subscribeEvents(options?: SubscribeEventsOptions): AsyncIterable<unknown>;
-	confirmDelivered(sessionID: string, messageId: string): Promise<void>;
+	confirmDelivered(
+		sessionID: string,
+		messageId: string,
+		options?: ConfirmDeliveryOptions,
+	): Promise<void>;
 	dispose(): void;
 };
 

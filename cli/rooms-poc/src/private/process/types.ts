@@ -23,9 +23,28 @@ export type RegistrySeedResult = {
 
 export type IdentityRegistry = {
 	seedFromSessions(sessions: SessionInfo[]): RegistrySeedResult;
+	register(entry: IdentityRegistryEntry): void;
 	list(): IdentityRegistryEntry[];
 	get(identity: string): IdentityRegistryEntry | undefined;
 	remove(identity: string): void;
+};
+
+export type SendEnvelopeRequest = {
+	from: string;
+	to: string;
+	reportTo: string;
+	text: string;
+	model?: string;
+	variant?: string;
+	queue?: boolean;
+	timeoutSeconds?: number;
+};
+
+export type SendEnvelopeOptions = {
+	projectDirectory: string;
+	timeoutSeconds: number;
+	logger?: LoggerAPI;
+	generateId?: () => string;
 };
 
 export type RoomsProcessOptions = {

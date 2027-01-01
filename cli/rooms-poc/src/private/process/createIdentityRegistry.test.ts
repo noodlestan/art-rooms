@@ -73,4 +73,99 @@ describe('createIdentityRegistry', () => {
 		expect(registry.list()).toEqual([]);
 		expect(registry.get('alpha')).toBeUndefined();
 	});
+
+	it('WHEN a new entry is registered it is listed and gettable', () => {
+		const registry = createIdentityRegistry();
+
+		registry.register({
+			identity: 'alpha',
+			room: 'main',
+			sessionId: 'ses_1',
+			agent: 'build',
+			model: 'provider/model',
+		});
+
+		expect(registry.list()).toEqual([
+			{
+				identity: 'alpha',
+				room: 'main',
+				sessionId: 'ses_1',
+				agent: 'build',
+				model: 'provider/model',
+			},
+		]);
+		expect(registry.get('alpha')).toEqual({
+			identity: 'alpha',
+			room: 'main',
+			sessionId: 'ses_1',
+			agent: 'build',
+			model: 'provider/model',
+		});
+	});
+
+	it('WHEN the same identity is registered again it replaces the entry without duplicating it', () => {
+		const registry = createIdentityRegistry();
+		registry.register({
+			identity: 'alpha',
+			room: 'main',
+			sessionId: 'ses_1',
+			agent: 'build',
+			model: 'provider/model',
+		});
+
+		registry.register({
+			identity: 'alpha',
+			room: 'main',
+			sessionId: 'ses_2',
+			agent: 'plan',
+			model: 'provider/other',
+		});
+
+		expect(registry.list()).toEqual([
+			{
+				identity: 'alpha',
+				room: 'main',
+				sessionId: 'ses_2',
+				agent: 'plan',
+				model: 'provider/other',
+			},
+		]);
+		expect(registry.get('alpha')).toEqual({
+			identity: 'alpha',
+			room: 'main',
+			sessionId: 'ses_2',
+			agent: 'plan',
+			model: 'provider/other',
+		});
+	});
+
+	it('WHEN a seeded entry is registered again it is refreshed', () => {
+		const registry = createIdentityRegistry();
+		registry.seedFromSessions([
+			makeSessionFixture({
+				id: 'ses_1',
+				title: 'envelope:main:alpha',
+				agent: 'build',
+				model: { id: 'model', providerID: 'provider' },
+			}),
+		]);
+
+		registry.register({
+			identity: 'alpha',
+			room: 'main',
+			sessionId: 'ses_2',
+			agent: 'plan',
+			model: 'provider/other',
+		});
+
+		expect(registry.list()).toEqual([
+			{
+				identity: 'alpha',
+				room: 'main',
+				sessionId: 'ses_2',
+				agent: 'plan',
+				model: 'provider/other',
+			},
+		]);
+	});
 });
