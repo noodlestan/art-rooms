@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { makeRoomsConfigFixture } from '../../test/helpers/config/makeRoomsConfigFixture.js';
@@ -17,7 +19,7 @@ function makeDependencies(overrides: Partial<EnsureRoomsProcessDependencies> = {
 	};
 } {
 	const unref = vi.fn();
-	const spawnProcess = vi.fn(() => ({ unref }));
+	const spawnProcess = vi.fn(async () => ({ unref }));
 	const checkHealth = vi.fn<(url: string) => Promise<boolean>>(async () => false);
 	const delay = vi.fn<(milliseconds: number) => Promise<void>>(async () => {});
 
@@ -92,6 +94,30 @@ describe('ensureRoomsProcess', () => {
 			message: 'Rooms process at http://127.0.0.1:47999 did not become ready.',
 		});
 		expect(mocks.spawnProcess).toHaveBeenCalledTimes(1);
+		expect(mocks.delay).toHaveBeenCalled();
+	});
+
+	it('WHEN the spawned process emits an error it throws SERVER_ERROR naming the endpoint', async () => {
+		const config = makeRoomsConfigFixture({ endpoint: 'http://127.0.0.1:47998' });
+		const { dependencies, mocks } = makeDependencies();
+		const child = new EventEmitter();
+
+		dependencies.spawnProcess = vi.fn(
+			() =>
+				new Promise<never>((_resolve, reject) => {
+					child.once('error', reject);
+					child.emit('error', new Error('spawn ENOENT'));
+				}),
+		);
+
+		const promise = ensureRoomsProcess(config, dependencies);
+
+		await expect(promise).rejects.toBeInstanceOf(RoomsError);
+		await expect(promise).rejects.toMatchObject({
+			code: 'SERVER_ERROR',
+			message: 'Rooms process at http://127.0.0.1:47998 did not become ready.',
+		});
+		expect(dependencies.spawnProcess).toHaveBeenCalledTimes(1);
 		expect(mocks.delay).toHaveBeenCalled();
 	});
 });

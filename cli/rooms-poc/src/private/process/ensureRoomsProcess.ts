@@ -11,11 +11,13 @@ import {
 	PROCESS_READY_TIMEOUT_MS,
 } from './constants.js';
 
+export type RoomsProcessHandle = Pick<ChildProcess, 'unref'>;
+
 export type RoomsProcessSpawner = (
 	command: string,
 	args: string[],
 	options: SpawnOptions,
-) => Pick<ChildProcess, 'unref'>;
+) => Promise<RoomsProcessHandle>;
 
 export type EnsureRoomsProcessDependencies = {
 	checkHealth: (url: string) => Promise<boolean>;
@@ -50,9 +52,24 @@ function buildServeArgs(config: RoomsConfig): string[] {
 	return args;
 }
 
+function spawnProcess(
+	command: string,
+	args: string[],
+	options: SpawnOptions,
+): Promise<RoomsProcessHandle> {
+	return new Promise((resolve, reject) => {
+		const child = spawn(command, args, options);
+
+		child.once('error', reject);
+		child.once('spawn', () => {
+			resolve(child);
+		});
+	});
+}
+
 const defaultDependencies: EnsureRoomsProcessDependencies = {
 	checkHealth,
-	spawnProcess: spawn,
+	spawnProcess,
 	delay: async milliseconds => {
 		await new Promise(resolve => setTimeout(resolve, milliseconds));
 	},
@@ -77,12 +94,22 @@ export async function ensureRoomsProcess(
 		);
 	}
 
-	dependencies
-		.spawnProcess(process.execPath, [entry, ...buildServeArgs(config)], {
-			detached: true,
-			stdio: 'ignore',
-		})
-		.unref();
+	let spawned: RoomsProcessHandle | undefined;
+
+	try {
+		spawned = await dependencies.spawnProcess(
+			process.execPath,
+			[entry, ...buildServeArgs(config)],
+			{
+				detached: true,
+				stdio: 'ignore',
+			},
+		);
+	} catch {
+		// A failed spawn falls through to the bounded readiness poll.
+	}
+
+	spawned?.unref();
 
 	const deadline = Date.now() + PROCESS_READY_TIMEOUT_MS;
 	const maxPolls = Math.ceil(PROCESS_READY_TIMEOUT_MS / PROCESS_READY_POLL_MS);

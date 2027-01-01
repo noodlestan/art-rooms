@@ -48,7 +48,14 @@ beforeEach(() => {
 	mocks.fetch.mockReset();
 	mocks.spawn.mockReset();
 	mocks.unref.mockReset();
-	mocks.spawn.mockReturnValue({ unref: mocks.unref });
+	mocks.spawn.mockReturnValue({
+		unref: mocks.unref,
+		once: (event: string, listener: () => void) => {
+			if (event === 'spawn') {
+				listener();
+			}
+		},
+	});
 	vi.stubGlobal('fetch', mocks.fetch);
 });
 
